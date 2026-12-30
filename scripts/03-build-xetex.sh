@@ -255,6 +255,7 @@ mkdir -p "${WORK_DIR}/web2c"
     --disable-native-texlive-build \
     --disable-shared \
     --enable-static \
+    --without-x \
     --enable-xetex \
     --enable-synctex \
     --disable-tex \
@@ -270,6 +271,7 @@ mkdir -p "${WORK_DIR}/web2c"
     --disable-euptex \
     --disable-hitex \
     --disable-mf \
+    --disable-mf-nowin \
     --disable-mp \
     --disable-pmp \
     --disable-upmp \

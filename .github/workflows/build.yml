@@ -20,10 +20,10 @@ jobs:
     name: Unit Tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm run test:unit
 
   prepare-base:
@@ -31,7 +31,7 @@ jobs:
     needs: unit-tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Free unused runner disk space
         run: |
@@ -46,7 +46,7 @@ jobs:
 
       - name: Cache base build (src + native + sysroot)
         id: cache-base
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             build/src
@@ -81,7 +81,7 @@ jobs:
         run: tar -cf texam-base.tar build/src build/native build/sysroot
 
       - name: Upload base artifact tarball for parallel engine matrix
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: texam-base
           retention-days: 1
@@ -96,7 +96,7 @@ jobs:
       matrix:
         engine: [bibtex8, xdvipdfmx, pdftex, xetex]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Free unused runner disk space
         run: |
@@ -110,7 +110,7 @@ jobs:
           echo "emsdk=${EMSDK_VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Download and extract base build tarball (preserving +x and symlinks)
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: texam-base
           path: .
@@ -136,7 +136,7 @@ jobs:
             ./scripts/03-build-${{ matrix.engine }}.sh
 
       - name: Upload ${{ matrix.engine }} module
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: engine-${{ matrix.engine }}
           retention-days: 7
@@ -149,20 +149,20 @@ jobs:
     needs: build-engine
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Download all engine modules
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: engine-*
           path: dist
           merge-multiple: true
 
       - name: Cache Siglum bundles and BusyTeX baseline
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/siglum
           key: siglum-cache-${{ hashFiles('versions.env') }}
@@ -190,7 +190,7 @@ jobs:
         run: cat dist/bench-report.md >> "${GITHUB_STEP_SUMMARY}"
 
       - name: Upload final dist/ and benchmark reports
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: texam-dist
           retention-days: 14

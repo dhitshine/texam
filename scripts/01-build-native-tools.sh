@@ -33,6 +33,13 @@ if [[ ! -f "${KPS_NATIVE_DIR}/libkpathsea.la" ]]; then
   )
 fi
 
+KPS_NATIVE_INC="${NATIVE_BUILD_DIR}/kpathsea-include"
+if [[ ! -f "${KPS_NATIVE_INC}/kpathsea/paths.h" ]]; then
+  mkdir -p "${KPS_NATIVE_INC}/kpathsea"
+  cp -f "${TL_DIR}/texk/kpathsea/"*.h "${KPS_NATIVE_INC}/kpathsea/"
+  cp -f "${KPS_NATIVE_DIR}/"*.h "${KPS_NATIVE_INC}/kpathsea/"
+fi
+
 if [[ ! -x "${WEB2C_NATIVE_DIR}/tangle" || ! -x "${WEB2C_NATIVE_DIR}/otangle" || ! -x "${WEB2C_NATIVE_DIR}/ctangle" || ! -x "${WEB2C_NATIVE_DIR}/tie" ]]; then
   echo "Building native Web2C host tools (tangle, ctangle, tie, otangle, web2c)..."
   (
@@ -42,18 +49,19 @@ if [[ ! -x "${WEB2C_NATIVE_DIR}/tangle" || ! -x "${WEB2C_NATIVE_DIR}/otangle" ||
       --disable-native-texlive-build \
       --disable-shared \
       --enable-static \
+      --without-x \
+      --disable-mf \
+      --disable-mf-nowin \
       --disable-tex \
       --disable-pdftex \
       --disable-xetex \
       --disable-luatex \
       --disable-luahbtex \
-      --disable-mf \
       --disable-mp \
       --disable-web-progs \
       --with-system-kpathsea \
-      --with-kpathsea-includes="${TL_DIR}/texk" \
-      --with-kpathsea-libdir="${KPS_NATIVE_DIR}/.libs" \
-      CPPFLAGS="-I${KPS_NATIVE_DIR} -I${TL_DIR}/texk"
+      --with-kpathsea-includes="${KPS_NATIVE_INC}" \
+      --with-kpathsea-libdir="${KPS_NATIVE_DIR}/.libs"
     make -j"${JOBS}" tangle ctangle tie otangle web2c/web2c web2c/fixwrites web2c/splitup web2c/makecpool
   )
 fi

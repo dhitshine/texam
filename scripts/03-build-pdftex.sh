@@ -41,6 +41,7 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
     --disable-native-texlive-build \
     --disable-shared \
     --enable-static \
+    --without-x \
     --enable-pdftex \
     --enable-synctex \
     --disable-tex \
@@ -56,6 +57,7 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
     --disable-euptex \
     --disable-hitex \
     --disable-mf \
+    --disable-mf-nowin \
     --disable-mp \
     --disable-pmp \
     --disable-upmp \

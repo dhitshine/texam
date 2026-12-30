@@ -43,6 +43,7 @@ if [[ ! -d "${TL_DIR}" ]]; then
     "${TOP}/libs/zlib" \
     "${TOP}/libs/libpng" \
     "${TOP}/libs/xpdf" \
+    "${TOP}/libs/pplib" \
     "${TOP}/libs/libpaper" \
     "${TOP}/libs/freetype2" \
     "${TOP}/libs/graphite2" \

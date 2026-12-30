@@ -24,8 +24,9 @@ WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
 BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
-export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
-export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+export EM_PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 
 (
   cd "${WORK_DIR}"
@@ -50,7 +51,9 @@ export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
 
   emmake make -j"${JOBS}" xdvipdfmx
 
-  mapfile -t DPX_OBJS < <(find . -maxdepth 3 -name 'xdvipdfmx-*.o' -o -name 'dvipdfmx-*.o' | sort)
+  # texk/dvipdfm-x/Makefile.am has no per-target xdvipdfmx_CPPFLAGS prefix,
+  # so Automake compiles objects directly as *.o (agl.o, dvipdfmx.o, etc.).
+  mapfile -t DPX_OBJS < <(find . -maxdepth 1 -name '*.o' | sort)
   if (( ${#DPX_OBJS[@]} == 0 )); then
     echo "Error: no xdvipdfmx object files found in ${WORK_DIR}" >&2
     exit 1

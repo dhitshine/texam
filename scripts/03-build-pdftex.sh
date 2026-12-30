@@ -26,8 +26,9 @@ WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
 BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
-export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
-export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+export EM_PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 
 export PATH="${WEB2C_TOOLS}:${PATH}"
 export TANGLE="${WEB2C_TOOLS}/tangle"
@@ -73,18 +74,24 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
     --with-zlib-includes="${SYSROOT}/include" \
     --with-zlib-libdir="${SYSROOT}/lib" \
     --with-system-libpng \
-    XPDF_INCLUDES="-I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/fofi" \
-    XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
+    BUILDCC=gcc \
+    BUILDCFLAGS="-O2" \
+    BUILDCPPFLAGS="" \
+    BUILDLDFLAGS="" \
     CFLAGS="${OPT_CFLAGS}" \
     CXXFLAGS="${OPT_CXXFLAGS}" \
     CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/xpdf" \
     LDFLAGS="-L${SYSROOT}/lib"
 
-  emmake make -j"${JOBS}" pdftex
+  # TeX Live 2026 KPSE_XPDF_SYSTEM_FLAGS is a no-op, so override XPDF_* at make time.
+  emmake make -j"${JOBS}" pdftex \
+    XPDF_INCLUDES="-DPDF_PARSER_ONLY -I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/fofi" \
+    XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
+    XPDF_DEPEND="${SYSROOT}/lib/libxpdf.a"
 
   # Dedicated final em++ link step preserves all Automake-built static libs & objects
   # and prevents libtool from stripping Emscripten -s* flags.
-  mapfile -t PDF_OBJS < <(find . -maxdepth 2 -name 'pdftex-*.o' | sort)
+  mapfile -t PDF_OBJS < <(find . -maxdepth 3 -name 'pdftex-*.o' | sort)
   mapfile -t PDF_LIBS < <(find . -maxdepth 3 \( -name 'libpdftex.a' -o -name 'libsynctex.a' -o -name 'libmd5.a' -o -name 'lib.a' \) | sort)
   if (( ${#PDF_OBJS[@]} == 0 )); then
     echo "Error: no pdftex object files found in ${WORK_DIR}" >&2

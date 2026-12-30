@@ -24,8 +24,9 @@ WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
 BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
-export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
-export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+export EM_PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 
 (
   cd "${WORK_DIR}"
@@ -41,6 +42,7 @@ export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
     --disable-native-texlive-build \
     --with-system-kpathsea \
     CFLAGS="${OPT_CFLAGS}" \
+    CPPFLAGS="-I${SYSROOT}/include" \
     LDFLAGS="-L${SYSROOT}/lib"
 
   # Compile all Automake object files without letting libtool strip Emscripten -s flags.

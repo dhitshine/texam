@@ -33,8 +33,9 @@ BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}" "${SYSROOT}/include" "${SYSROOT}/lib/pkgconfig"
 
-export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
-export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+export EM_PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 export CFLAGS="${OPT_CFLAGS}"
 export CXXFLAGS="${OPT_CXXFLAGS}"
 export CPPFLAGS="-I${SYSROOT}/include"
@@ -80,6 +81,19 @@ if [[ ! -f "${SYSROOT}/lib/libfreetype.a" ]]; then
       --with-brotli=no
     emmake make -j"${JOBS}"
     emmake make install
+    # Expose transitive static deps directly in Libs: for pkg-config without --static.
+    cat > "${SYSROOT}/lib/pkgconfig/freetype2.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include/freetype2
+
+Name: FreeType 2
+Description: A free, high-quality, and portable font engine.
+Version: 26.2.20
+Libs: -L\${libdir} -lfreetype -lpng -lz
+Cflags: -I\${includedir}
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/freetype2"
 fi
@@ -118,7 +132,7 @@ if [[ ! -f "${SYSROOT}/lib/libharfbuzz.a" ]]; then
       --with-system-graphite2 \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}"
+    emmake make -j"${JOBS}" AR=emar
     test -f libharfbuzz.a
     cp -f libharfbuzz.a "${SYSROOT}/lib/libharfbuzz.a"
     mkdir -p "${SYSROOT}/include/harfbuzz"
@@ -162,6 +176,9 @@ cpu_family = 'wasm32'
 cpu = 'wasm32'
 endian = 'little'
 
+[properties]
+pkg_config_libdir = '${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig'
+
 [built-in options]
 c_args = ${MESON_C_ARGS}
 cpp_args = ${MESON_CXX_ARGS}
@@ -174,6 +191,7 @@ EOF
       --libdir lib \
       --default-library static \
       --buildtype release \
+      -Dxml-backend=expat \
       -Dcache-dir=/tmp/fontconfig-cache \
       -Ddefault-fonts-dirs="['/texlive/texmf-dist/fonts']" \
       -Dcache-build=disabled \
@@ -183,8 +201,46 @@ EOF
       -Dnls=disabled
     meson compile -j "${JOBS}"
     meson install
+    # KPSE_FONTCONFIG_FLAGS runs pkg-config --libs (without --static) then AC_LINK_IFELSE([FcInit()]).
+    cat > "${SYSROOT}/lib/pkgconfig/fontconfig.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: Fontconfig
+Description: Font configuration and customization library
+Version: ${FONTCONFIG_VERSION}
+Libs: -L\${libdir} -lfontconfig -lexpat -lfreetype -lpng -lz
+Cflags: -I\${includedir}
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/fontconfig"
+fi
+
+# 5b. pplib (static via TeX Live proxy configure — required by XeTeX in TeX Live 2026)
+if [[ ! -f "${SYSROOT}/lib/libpplib.a" ]]; then
+  echo "Building pplib..."
+  mkdir -p "${WORK_DIR}/pplib"
+  (
+    cd "${WORK_DIR}/pplib"
+    emconfigure "${TL_DIR}/libs/pplib/configure" \
+      --build="${BUILD_TRIPLET}" \
+      --host="${HOST_TRIPLET}" \
+      --disable-shared \
+      --enable-static \
+      --with-system-zlib \
+      --with-zlib-includes="${SYSROOT}/include" \
+      --with-zlib-libdir="${SYSROOT}/lib" \
+      CFLAGS="${OPT_CFLAGS}"
+    emmake make -j"${JOBS}" AR=emar libpplib.a
+    emmake make -C include
+    test -f libpplib.a
+    cp -f libpplib.a "${SYSROOT}/lib/libpplib.a"
+    mkdir -p "${SYSROOT}/include/pplib"
+    cp -fL include/*.h "${SYSROOT}/include/pplib/"
+  )
+  maybe_clean_dir "${WORK_DIR}/pplib"
 fi
 
 # 6. teckit (static via TeX Live proxy configure)
@@ -203,7 +259,7 @@ if [[ ! -f "${SYSROOT}/lib/libTECkit.a" ]]; then
       --with-zlib-libdir="${SYSROOT}/lib" \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}" libTECkit.a
+    emmake make -j"${JOBS}" AR=emar libTECkit.a
     emmake make -C include/teckit
     test -f libTECkit.a
     cp -f libTECkit.a "${SYSROOT}/lib/libTECkit.a"
@@ -253,6 +309,32 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
       CXXFLAGS="${OPT_CXXFLAGS}"
     emmake make -j"${JOBS}"
     emmake make install
+    # Ensure pkg-config icu-uc + icu-io resolves static libicuuc + libicudata even with --disable-icuio.
+    cat > "${SYSROOT}/lib/pkgconfig/icu-uc.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: icu-uc
+Description: International Components for Unicode: Common and Data libraries
+Version: 78.2
+Libs: -L\${libdir} -licuuc -licudata
+Cflags: -I\${includedir} -DU_STATIC_IMPLEMENTATION
+EOF
+    cat > "${SYSROOT}/lib/pkgconfig/icu-io.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: icu-io
+Description: Stub pkg-config entry for TeX Live kpse-icu-flags (XeTeX uses icu-uc only)
+Version: 78.2
+Requires: icu-uc
+Libs:
+Cflags: -I\${includedir} -DU_STATIC_IMPLEMENTATION
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/icu"
 fi
@@ -319,18 +401,25 @@ mkdir -p "${WORK_DIR}/web2c"
     --with-system-harfbuzz \
     --with-system-teckit \
     --with-system-icu \
-    XPDF_INCLUDES="-I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/fofi" \
-    XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
+    ICU_CONFIG=false \
+    FT2_CONFIG=false \
+    BUILDCC=gcc \
+    BUILDCFLAGS="-O2" \
+    BUILDCPPFLAGS="" \
+    BUILDLDFLAGS="" \
     CFLAGS="${OPT_CFLAGS}" \
     CXXFLAGS="${OPT_CXXFLAGS}" \
-    CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/xpdf -I${SYSROOT}/include/freetype2 -I${SYSROOT}/include/harfbuzz" \
+    CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/pplib -I${SYSROOT}/include/freetype2 -I${SYSROOT}/include/harfbuzz -DGRAPHITE2_STATIC -DU_STATIC_IMPLEMENTATION" \
     LDFLAGS="-L${SYSROOT}/lib"
 
-  emmake make -j"${JOBS}" xetex
+  emmake make -j"${JOBS}" xetex \
+    PPLIB_INCLUDES="-I${SYSROOT}/include/pplib" \
+    PPLIB_LIBS="${SYSROOT}/lib/libpplib.a" \
+    PPLIB_DEPEND="${SYSROOT}/lib/libpplib.a"
 
   # Dedicated final em++ link step preserves all Automake-built static libs & objects
   # and prevents libtool from stripping Emscripten -s* flags.
-  mapfile -t XE_OBJS < <(find . -maxdepth 2 -name 'xetex-*.o' | sort)
+  mapfile -t XE_OBJS < <(find . -maxdepth 3 -name 'xetex-*.o' | sort)
   mapfile -t XE_LIBS < <(find . -maxdepth 3 \( -name 'libxetex.a' -o -name 'libsynctex.a' -o -name 'libmd5.a' -o -name 'lib.a' \) | sort)
   if (( ${#XE_OBJS[@]} == 0 )); then
     echo "Error: no xetex object files found in ${WORK_DIR}" >&2
@@ -349,7 +438,7 @@ mkdir -p "${WORK_DIR}/web2c"
     "${SYSROOT}/lib/libTECkit.a" \
     "${SYSROOT}/lib/libicuuc.a" \
     "${SYSROOT}/lib/libicudata.a" \
-    "${SYSROOT}/lib/libxpdf.a" \
+    "${SYSROOT}/lib/libpplib.a" \
     "${SYSROOT}/lib/libpng.a" \
     "${SYSROOT}/lib/libz.a" \
     "${SYSROOT}/lib/libkpathsea.a" \

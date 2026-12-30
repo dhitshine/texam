@@ -28,8 +28,9 @@ fi
 
 mkdir -p "${WORK_DIR}" "${SYSROOT}/include" "${SYSROOT}/lib/pkgconfig"
 
-export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
-export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
+export EM_PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 export CFLAGS="${OPT_CFLAGS}"
 export CXXFLAGS="${OPT_CXXFLAGS}"
 export CPPFLAGS="-I${SYSROOT}/include"
@@ -71,7 +72,7 @@ if [[ ! -f "${SYSROOT}/lib/libpng.a" ]]; then
       CFLAGS="${OPT_CFLAGS}" \
       CPPFLAGS="-I${SYSROOT}/include" \
       LDFLAGS="-L${SYSROOT}/lib"
-    emmake make -j"${JOBS}"
+    emmake make -j"${JOBS}" AR=emar
     test -f libpng.a
     cp -f libpng.a "${SYSROOT}/lib/libpng.a"
     cp -fL include/*.h "${SYSROOT}/include/"
@@ -88,6 +89,7 @@ Requires.private: zlib
 Libs: -L\${libdir} -lpng -lz
 Cflags: -I\${includedir}
 EOF
+    cp -f "${SYSROOT}/lib/pkgconfig/libpng.pc" "${SYSROOT}/lib/pkgconfig/libpng16.pc"
   )
   maybe_clean_dir "${WORK_DIR}/libpng"
 fi
@@ -153,7 +155,7 @@ if [[ ! -f "${SYSROOT}/lib/libpaper.a" ]]; then
       --disable-shared \
       --enable-static \
       CFLAGS="${OPT_CFLAGS}"
-    emmake make -j"${JOBS}" libpaper.a
+    emmake make -j"${JOBS}" AR=emar libpaper.a
     emmake make -C include
     test -f libpaper.a
     cp -f libpaper.a "${SYSROOT}/lib/libpaper.a"
@@ -182,7 +184,7 @@ if [[ ! -f "${SYSROOT}/lib/libxpdf.a" ]]; then
       --with-libpng-libdir="${SYSROOT}/lib" \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}"
+    emmake make -j"${JOBS}" AR=emar
     if [[ -f libxpdf.a ]]; then
       cp -f libxpdf.a "${SYSROOT}/lib/libxpdf.a"
     elif [[ -f .libs/libxpdf.a ]]; then

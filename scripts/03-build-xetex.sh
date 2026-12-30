@@ -344,6 +344,7 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
       CXXFLAGS="${OPT_CXXFLAGS}"
 
     # XeTeX only links libicuuc + libicudata (skip unused i18n and wasm tool binaries).
+    mkdir -p lib
     emmake make -C stubdata -j"${JOBS}"
     emmake make -C common -j"${JOBS}"
     emmake make -C common install

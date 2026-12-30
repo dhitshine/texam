@@ -34,6 +34,10 @@ if [[ ! -d "${TL_DIR}" ]]; then
     "${TOP}/Makefile.in" \
     "${TOP}/Makefile.am" \
     "${TOP}/aclocal.m4" \
+    "${TOP}/tardate.ac" \
+    "${TOP}/version.ac" \
+    "${TOP}/am" \
+    "${TOP}/auxdir" \
     "${TOP}/build-aux" \
     "${TOP}/m4" \
     "${TOP}/libs/zlib" \
@@ -48,31 +52,7 @@ if [[ ! -d "${TL_DIR}" ]]; then
     "${TOP}/texk/kpathsea" \
     "${TOP}/texk/web2c" \
     "${TOP}/texk/dvipdfm-x" \
-    "${TOP}/texk/bibtex-x" \
-    "${TOP}/texk/make" \
-    "${TOP}/utils/README" \
-    2>/dev/null || tar -xJf "${TL_TARBALL}" -C "${SRC_DIR}" \
-    "${TOP}/configure" \
-    "${TOP}/configure.ac" \
-    "${TOP}/Makefile.in" \
-    "${TOP}/Makefile.am" \
-    "${TOP}/aclocal.m4" \
-    "${TOP}/build-aux" \
-    "${TOP}/m4" \
-    "${TOP}/libs/zlib" \
-    "${TOP}/libs/libpng" \
-    "${TOP}/libs/xpdf" \
-    "${TOP}/libs/libpaper" \
-    "${TOP}/libs/freetype2" \
-    "${TOP}/libs/graphite2" \
-    "${TOP}/libs/harfbuzz" \
-    "${TOP}/libs/icu" \
-    "${TOP}/libs/teckit" \
-    "${TOP}/texk/kpathsea" \
-    "${TOP}/texk/web2c" \
-    "${TOP}/texk/dvipdfm-x" \
-    "${TOP}/texk/bibtex-x" \
-    "${TOP}/texk/make"
+    "${TOP}/texk/bibtex-x"
 fi
 
 if [[ "${SKIP_XETEX_DEPS:-0}" != "1" ]]; then

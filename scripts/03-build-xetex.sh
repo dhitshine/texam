@@ -58,6 +58,7 @@ if [[ ! -f "${SYSROOT}/lib/libexpat.a" ]]; then
       --without-docbook
     emmake make -j"${JOBS}"
     emmake make install
+    rm -f "${SYSROOT}/lib/libexpat.la"
   )
   maybe_clean_dir "${WORK_DIR}/expat"
 fi
@@ -81,6 +82,7 @@ if [[ ! -f "${SYSROOT}/lib/libfreetype.a" ]]; then
       --with-brotli=no
     emmake make -j"${JOBS}"
     emmake make install
+    rm -f "${SYSROOT}/lib/libfreetype.la"
     # Expose transitive static deps directly in Libs: for pkg-config without --static.
     cat > "${SYSROOT}/lib/pkgconfig/freetype2.pc" <<EOF
 prefix=${SYSROOT}
@@ -212,6 +214,15 @@ needle = \"if host_machine.system() != 'windows'\n  thread_dep = dependency('thr
 assert needle in s, 'expected thread check in fontconfig meson.build'
 s = s.replace(needle, \"if host_machine.system() not in ['windows', 'emscripten']\n  thread_dep = dependency('threads')\", 1)
 open(p, 'w').write(s)
+
+# Fontconfig 2.19.0 puts fcpat.c in an uninstalled static_library('patternlib_internal')
+# using link_with instead of link_whole, leaving FcPattern* missing from static libfontconfig.a.
+psrc = '${WORK_DIR}/fontconfig-src/src/meson.build'
+ssrc = open(psrc).read()
+pneedle = \"'link_with': [pattern_lib],\"
+assert pneedle in ssrc, 'expected pattern_lib link_with in fontconfig src/meson.build'
+ssrc = ssrc.replace(pneedle, \"'link_whole': [pattern_lib],\", 1)
+open(psrc, 'w').write(ssrc)
 "
     # Prevent Meson from passing Emscripten flags (-msimd128) to build-machine tools.
     unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
@@ -246,6 +257,18 @@ Version: ${FONTCONFIG_VERSION}
 Libs: -L\${libdir} -lfontconfig -lexpat -lfreetype -lpng -lz
 Cflags: -I\${includedir}
 EOF
+    # Verify static libfontconfig.a links cleanly (including FcPattern* from pattern_lib).
+    cat > fc_smoke.c <<'EOF'
+#include <fontconfig/fontconfig.h>
+int main(void) {
+  FcPattern *p = FcPatternCreate();
+  if (p) FcPatternDestroy(p);
+  return FcInit() ? 0 : 1;
+}
+EOF
+    emcc ${OPT_CFLAGS} -I"${SYSROOT}/include" fc_smoke.c \
+      -L"${SYSROOT}/lib" -lfontconfig -lexpat -lfreetype -lpng -lz -o fc_smoke.js
+    rm -f fc_smoke.c fc_smoke.js fc_smoke.wasm
   )
   maybe_clean_dir "${WORK_DIR}/fontconfig"
   maybe_clean_dir "${WORK_DIR}/fontconfig-src"

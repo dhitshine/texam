@@ -75,7 +75,7 @@ if [[ ! -x "${WEB2C_NATIVE_DIR}/tangle" || ! -x "${WEB2C_NATIVE_DIR}/otangle" ||
       --disable-mp \
       --disable-web-progs \
       --with-system-kpathsea
-    make -j"${JOBS}" tangle ctangle tie otangle web2c/web2c web2c/fixwrites web2c/splitup web2c/makecpool
+    make -j"${JOBS}" tangle ctangle tie otangle web2c/stamp-web2c web2c/stamp-fixwrites web2c/stamp-splitup web2c/stamp-makecpool
   )
 fi
 

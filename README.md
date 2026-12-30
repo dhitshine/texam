@@ -72,14 +72,6 @@ Measured in GitHub Actions (`ubuntu-latest`, Node.js V8) — 5 measured runs (af
 | TeXam `xdvipdfmx` | 5.0 ms | **7.39x** |
 | TeXam `bibtex8` | 2.0 ms | **18.73x** |
 
-### Time-to-First-PDF (Download Brotli + Cold Start + `corpus-a` Compile)
-
-| Network Profile | BusyTeX (monolith) | TeXam `pdftex` | Speedup |
-| --- | ---: | ---: | ---: |
-| Slow 4G (3 Mbps) | 23,183.0 ms | 1,626.4 ms | **14.25x** |
-| Fast 4G (10 Mbps) | 7,181.1 ms | 672.3 ms | **10.68x** |
-| Wi-Fi (50 Mbps) | 1,694.7 ms | 345.2 ms | **4.91x** |
-
 ### Memory Footprint (Isolated Process Delta RSS)
 
 | Target | 1 Instance (Delta RSS) | 4 Concurrent Instances (Delta RSS) | Memory Reduction (4x) |

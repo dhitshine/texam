@@ -195,16 +195,17 @@ jobs:
 
       - name: Run head-to-head benchmark acceptance gate vs BusyTeX
         run: |
+          mkdir -p bench-out
           node bench/run-bench.mjs \
             --dist dist \
-            --out-json dist/bench-report.json \
-            --out-md dist/bench-report.md \
+            --out-json bench-out/bench-report.json \
+            --out-md bench-out/bench-report.md \
             --enforce-gate
 
       - name: Append benchmark report to workflow summary
-        run: cat dist/bench-report.md >> "${GITHUB_STEP_SUMMARY}"
+        run: cat bench-out/bench-report.md >> "${GITHUB_STEP_SUMMARY}"
 
-      - name: Upload final dist/ and benchmark reports
+      - name: Upload final dist/ artifact
         uses: actions/upload-artifact@v7
         with:
           name: texam-dist

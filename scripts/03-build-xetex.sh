@@ -586,15 +586,20 @@ import re
 
 hdr = open("xetexd.h", encoding="utf-8").read()
 pat = re.compile(
-    r"#define\s+xeqlevel\s*\(\s*(\w+)\s*-\s*\(int\)\(intbase\)\s*\)\s*\n"
-    r"(\s*EXTERN\s+quarterword\s+\1\s*\[[^\]]+\]\s*;)"
+    r"(EXTERN\s+quarterword\s*)"
+    r"#define\s+xeqlevel\s*\(\s*(\w+)\s*-\s*([^\n]+)\)\s*\n"
+    r"(\s*\2\s*\[[^\]]+\]\s*;)"
 )
 m = pat.search(hdr)
-assert m, "Expected web2c shifted array macro for xeqlevel in xetexd.h"
-arr_name = m.group(1)
-decl_line = m.group(2)
+if not m:
+    ctx = [ln for ln in hdr.splitlines() if "xeqlevel" in ln or "zzzaa" in ln]
+    raise AssertionError(f"Expected web2c shifted array macro for xeqlevel in xetexd.h; matching lines: {ctx[:10]}")
+decl_prefix = m.group(1)
+arr_name = m.group(2)
+lower_expr = m.group(3).strip()
+arr_decl = m.group(4)
 replacement = (
-    f"{decl_line}\n"
+    f"{decl_prefix}{arr_decl}\n"
     f"static inline quarterword *texam_xeqlevel_base(void) {{\n"
     f"  quarterword *p = {arr_name};\n"
     f'  __asm__("" : "+r"(p));\n'
@@ -626,7 +631,7 @@ def rewrite_xeqlevel_subscripts(src):
             j += 1
         assert depth == 0, "Unbalanced bracket in xeqlevel subscript"
         inner = src[mm.end():j - 1]
-        out.append(f"texam_xeqlevel_base()[({inner}) - (int)(intbase)]")
+        out.append(f"texam_xeqlevel_base()[({inner}) - ({lower_expr})]")
         count += 1
         i = j
     return "".join(out), count
@@ -641,7 +646,7 @@ for fname in ("xetexini.c", "xetex0.c"):
     total += c
 
 assert total >= 5, f"Expected >= 5 xeqlevel subscript rewrites, got {total}"
-print(f"Rewrote {total} xeqlevel accesses (array {arr_name}) with opaque WASM base pointer barrier.")
+print(f"Rewrote {total} xeqlevel accesses (array {arr_name}, lower {lower_expr}) with opaque WASM base pointer barrier.")
 PYEOF
 
   emmake make -j"${JOBS}" xetex \

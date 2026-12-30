@@ -108,13 +108,27 @@ export function buildManifest({
     abi: {
       filesystem: 'emscripten-classic-memfs',
       argvConvention: 'posix-thisProgram',
-      wasmFeatures: ['simd128', 'bulk-memory', 'nontrapping-fptoint', 'sign-ext'],
+      wasmFeatures: [
+        'simd128',
+        'bulk-memory',
+        'nontrapping-fptoint',
+        'sign-ext',
+        'tail-call',
+        'extended-const',
+      ],
       singleThreaded: true,
     },
     provenance: {
       texliveSourceUrl: versions.TEXLIVE_TARBALL_URL,
       texliveSourceSha256: versions.TEXLIVE_TARBALL_SHA256,
       externalLibraries: [
+        {
+          name: 'zlib-ng',
+          version: versions.ZLIB_NG_VERSION,
+          url: versions.ZLIB_NG_TARBALL_URL,
+          sha256: versions.ZLIB_NG_TARBALL_SHA256,
+          license: 'Zlib',
+        },
         {
           name: 'fontconfig',
           version: versions.FONTCONFIG_VERSION,

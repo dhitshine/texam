@@ -3,6 +3,7 @@
  * Deterministic Node.js (V8) head-to-head benchmark comparing TeXam split Engine Modules
  * against Siglum's BusyTeX monolith across three LaTeX corpora.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -71,6 +72,31 @@ export function evaluateAcceptanceGate(report, options = {}) {
   return { passed: failures.length === 0, failures };
 }
 
+export function computeTtfpProfiles({ wireSize, coldStart, firstCompile }) {
+  const profiles = [
+    { id: 'slow-4g', label: 'Slow 4G (3 Mbps)', mbps: 3 },
+    { id: 'fast-4g', label: 'Fast 4G (10 Mbps)', mbps: 10 },
+    { id: 'wifi', label: 'Wi-Fi (50 Mbps)', mbps: 50 },
+  ];
+  return profiles.map(({ id, label, mbps }) => {
+    const bytesPerMs = (mbps * 1_000_000) / 8 / 1000;
+    const busytexDownloadMs = wireSize.busytex.brotliBytes / bytesPerMs;
+    const texamDownloadMs = wireSize.pdftex.brotliBytes / bytesPerMs;
+    const busytexTotalMs = busytexDownloadMs + coldStart.busytexMs + firstCompile.busytexMs;
+    const texamTotalMs = texamDownloadMs + coldStart.pdftexMs + firstCompile.texamMs;
+    return {
+      id,
+      label,
+      mbps,
+      busytexDownloadMs,
+      texamDownloadMs,
+      busytexTotalMs,
+      texamTotalMs,
+      speedup: busytexTotalMs / texamTotalMs,
+    };
+  });
+}
+
 function fmtBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
 }
@@ -80,6 +106,7 @@ function fmtMs(ms) {
 }
 
 export function formatMarkdownReport(report) {
+  const busyBr = report.wireSize.busytex.brotliBytes;
   const lines = [
     `## TeXam vs BusyTeX Benchmark (${report.release})`,
     '',
@@ -87,25 +114,94 @@ export function formatMarkdownReport(report) {
     '',
     '### Wire Size',
     '',
-    '| Target | Raw | Gzip (lvl 9) | Brotli (lvl 11) |',
-    '| --- | ---: | ---: | ---: |',
-    `| BusyTeX (monolith) | ${fmtBytes(report.wireSize.busytex.rawBytes)} | ${fmtBytes(report.wireSize.busytex.gzipBytes)} | ${fmtBytes(report.wireSize.busytex.brotliBytes)} |`,
-    `| TeXam \`pdftex\` | ${fmtBytes(report.wireSize.pdftex.rawBytes)} | ${fmtBytes(report.wireSize.pdftex.gzipBytes)} | ${fmtBytes(report.wireSize.pdftex.brotliBytes)} |`,
-    `| TeXam \`xetex + xdvipdfmx\` | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.rawBytes)} | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.gzipBytes)} | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.brotliBytes)} |`,
+    '| Target | Raw | Gzip (lvl 9) | Brotli (lvl 11) | vs BusyTeX (Brotli) |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    `| BusyTeX (monolith) | ${fmtBytes(report.wireSize.busytex.rawBytes)} | ${fmtBytes(report.wireSize.busytex.gzipBytes)} | ${fmtBytes(busyBr)} | 1.0x |`,
+    `| TeXam \`pdftex\` | ${fmtBytes(report.wireSize.pdftex.rawBytes)} | ${fmtBytes(report.wireSize.pdftex.gzipBytes)} | ${fmtBytes(report.wireSize.pdftex.brotliBytes)} | ${(busyBr / report.wireSize.pdftex.brotliBytes).toFixed(1)}x smaller |`,
+    `| TeXam \`xetex + xdvipdfmx\` | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.rawBytes)} | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.gzipBytes)} | ${fmtBytes(report.wireSize.xetexPlusXdvipdfmx.brotliBytes)} | ${(busyBr / report.wireSize.xetexPlusXdvipdfmx.brotliBytes).toFixed(1)}x smaller |`,
+  ];
+  if (report.wireSize.xdvipdfmx) {
+    lines.push(
+      `| TeXam \`xdvipdfmx\` | ${fmtBytes(report.wireSize.xdvipdfmx.rawBytes)} | ${fmtBytes(report.wireSize.xdvipdfmx.gzipBytes)} | ${fmtBytes(report.wireSize.xdvipdfmx.brotliBytes)} | ${(busyBr / report.wireSize.xdvipdfmx.brotliBytes).toFixed(1)}x smaller |`,
+    );
+  }
+  if (report.wireSize.bibtex8) {
+    lines.push(
+      `| TeXam \`bibtex8\` | ${fmtBytes(report.wireSize.bibtex8.rawBytes)} | ${fmtBytes(report.wireSize.bibtex8.gzipBytes)} | ${fmtBytes(report.wireSize.bibtex8.brotliBytes)} | ${(busyBr / report.wireSize.bibtex8.brotliBytes).toFixed(1)}x smaller |`,
+    );
+  }
+
+  lines.push(
     '',
     '### Cold Start (`WebAssembly.compile` + instantiate)',
     '',
-    '| Target | Median |',
-    '| --- | ---: |',
-    `| BusyTeX (monolith) | ${fmtMs(report.coldStart.busytexMs)} |`,
-    `| TeXam \`pdftex\` | ${fmtMs(report.coldStart.pdftexMs)} |`,
-    `| TeXam \`xetex + xdvipdfmx\` | ${fmtMs(report.coldStart.xetexPlusXdvipdfmxMs)} |`,
+    '| Target | Median | Speedup |',
+    '| --- | ---: | ---: |',
+    `| BusyTeX (monolith) | ${fmtMs(report.coldStart.busytexMs)} | 1.00x |`,
+    `| TeXam \`pdftex\` | ${fmtMs(report.coldStart.pdftexMs)} | ${(report.coldStart.busytexMs / report.coldStart.pdftexMs).toFixed(2)}x |`,
+    `| TeXam \`xetex + xdvipdfmx\` | ${fmtMs(report.coldStart.xetexPlusXdvipdfmxMs)} | ${(report.coldStart.busytexMs / report.coldStart.xetexPlusXdvipdfmxMs).toFixed(2)}x |`,
+  );
+  if (typeof report.coldStart.xdvipdfmxMs === 'number') {
+    lines.push(
+      `| TeXam \`xdvipdfmx\` | ${fmtMs(report.coldStart.xdvipdfmxMs)} | ${(report.coldStart.busytexMs / report.coldStart.xdvipdfmxMs).toFixed(2)}x |`,
+    );
+  }
+  if (typeof report.coldStart.bibtex8Ms === 'number') {
+    lines.push(
+      `| TeXam \`bibtex8\` | ${fmtMs(report.coldStart.bibtex8Ms)} | ${(report.coldStart.busytexMs / report.coldStart.bibtex8Ms).toFixed(2)}x |`,
+    );
+  }
+
+  if (Array.isArray(report.ttfp) && report.ttfp.length > 0) {
+    lines.push(
+      '',
+      '### Time-to-First-PDF (Download Brotli + Cold Start + `corpus-a` Compile)',
+      '',
+      '| Network Profile | BusyTeX (monolith) | TeXam `pdftex` | Speedup |',
+      '| --- | ---: | ---: | ---: |',
+    );
+    for (const p of report.ttfp) {
+      lines.push(
+        `| ${p.label} | ${fmtMs(p.busytexTotalMs)} | ${fmtMs(p.texamTotalMs)} | ${p.speedup.toFixed(2)}x |`,
+      );
+    }
+  }
+
+  if (report.memory?.singleInstance && report.memory?.fourInstances) {
+    const busy1 = report.memory.singleInstance.busytex.deltaRssBytes;
+    const busy4 = report.memory.fourInstances.busytex.deltaRssBytes;
+    lines.push(
+      '',
+      '### Memory Footprint (Isolated Process Delta RSS)',
+      '',
+      '| Target | 1 Instance (Delta RSS) | 4 Concurrent Instances (Delta RSS) | Memory Reduction (4x) |',
+      '| --- | ---: | ---: | ---: |',
+    );
+    for (const [key, label] of [
+      ['busytex', 'BusyTeX (monolith)'],
+      ['pdftex', 'TeXam `pdftex`'],
+      ['xetex', 'TeXam `xetex`'],
+      ['xdvipdfmx', 'TeXam `xdvipdfmx`'],
+      ['bibtex8', 'TeXam `bibtex8`'],
+    ]) {
+      const m1 = report.memory.singleInstance[key];
+      const m4 = report.memory.fourInstances[key];
+      if (!m1 || !m4) continue;
+      const ratio = key === 'busytex' ? '1.0x' : `${(busy4 / Math.max(1, m4.deltaRssBytes)).toFixed(1)}x lower`;
+      lines.push(
+        `| ${label} | ${fmtBytes(m1.deltaRssBytes)} | ${fmtBytes(m4.deltaRssBytes)} | ${ratio} |`,
+      );
+    }
+    void busy1;
+  }
+
+  lines.push(
     '',
     '### Compilation Speed (Pure `callMain()` vs E2E Multi-Pass)',
     '',
     '| Corpus | BusyTeX Pure | TeXam Pure | BusyTeX E2E Multi-Pass | TeXam E2E Multi-Pass | Speedup (E2E) |',
     '| --- | ---: | ---: | ---: | ---: | ---: |',
-  ];
+  );
 
   for (const c of report.corpora) {
     const speedup = c.busytex.e2eMultiPassMs / c.texam.e2eMultiPassMs;
@@ -351,6 +447,16 @@ async function main() {
       gzipBytes: manifest.modules.xetex.wasm.gzipBytes + manifest.modules.xdvipdfmx.wasm.gzipBytes,
       brotliBytes: manifest.modules.xetex.wasm.brotliBytes + manifest.modules.xdvipdfmx.wasm.brotliBytes,
     },
+    xdvipdfmx: {
+      rawBytes: manifest.modules.xdvipdfmx.wasm.bytes,
+      gzipBytes: manifest.modules.xdvipdfmx.wasm.gzipBytes,
+      brotliBytes: manifest.modules.xdvipdfmx.wasm.brotliBytes,
+    },
+    bibtex8: {
+      rawBytes: manifest.modules.bibtex8.wasm.bytes,
+      gzipBytes: manifest.modules.bibtex8.wasm.gzipBytes,
+      brotliBytes: manifest.modules.bibtex8.wasm.brotliBytes,
+    },
   };
 
   const pdftexWasmBytes = fs.readFileSync(path.join(args.distDir, 'pdftex.wasm'));
@@ -395,6 +501,38 @@ async function main() {
       args.runs,
       args.warmup,
     ),
+    xdvipdfmxMs: await measureColdStart(
+      async () => {
+        const mod = await WebAssembly.compile(dpxWasmBytes);
+        await instantiateEngine(mod, texamFactories.xdvipdfmx, { thisProgram: '/bin/xdvipdfmx' });
+      },
+      args.runs,
+      args.warmup,
+    ),
+    bibtex8Ms: await measureColdStart(
+      async () => {
+        const mod = await WebAssembly.compile(bibWasmBytes);
+        await instantiateEngine(mod, texamFactories.bibtex8, { thisProgram: '/bin/bibtex8' });
+      },
+      args.runs,
+      args.warmup,
+    ),
+  };
+
+  const memChildPath = path.join(import.meta.dirname, 'measure-memory-child.mjs');
+  const measureMemSet = (count) => {
+    const out = {};
+    for (const side of ['busytex', 'pdftex', 'xetex', 'xdvipdfmx', 'bibtex8']) {
+      const raw = execFileSync(process.execPath, [memChildPath, args.distDir, side, String(count)], {
+        encoding: 'utf8',
+      }).trim();
+      out[side] = JSON.parse(raw);
+    }
+    return out;
+  };
+  const memory = {
+    singleInstance: measureMemSet(1),
+    fourInstances: measureMemSet(4),
   };
 
   const texamModules = {
@@ -488,6 +626,17 @@ async function main() {
       bundles: xeBundles,
       passes: [xePass, dpxPass],
     },
+    {
+      id: 'corpus-d-heavy-multipage',
+      label: 'pdfLaTeX 30-Section Heavy Report',
+      dir: 'corpus-d-heavy-multipage',
+      bundles: pdfBundles,
+      extraFiles: [
+        ['/work/sample.png', path.join(FIXTURES_DIR, 'sample.png')],
+        ['/work/sample.pdf', path.join(FIXTURES_DIR, 'sample.pdf')],
+      ],
+      passes: [pdfPass],
+    },
   ];
 
   const corpora = [];
@@ -508,12 +657,24 @@ async function main() {
     );
   }
 
+  const corpusA = corpora.find((c) => c.id === 'corpus-a-article') ?? corpora[0];
+  const ttfp = computeTtfpProfiles({
+    wireSize,
+    coldStart,
+    firstCompile: {
+      busytexMs: corpusA.busytex.e2eMultiPassMs,
+      texamMs: corpusA.texam.e2eMultiPassMs,
+    },
+  });
+
   const report = {
     release: manifest.release,
     runs: args.runs,
     warmup: args.warmup,
     wireSize,
     coldStart,
+    ttfp,
+    memory,
     corpora,
   };
   const markdown = formatMarkdownReport(report);

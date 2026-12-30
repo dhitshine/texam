@@ -17,7 +17,7 @@ The compiled WebAssembly release artifacts (`pdftex.wasm`, `xetex.wasm`, `xdvipd
 | `graphite2` | TeX Live `20260301` (`libs/graphite2`) | LGPLv2.1+ / MPL-2.0 / GPLv2+ | Smart font shaping for `xetex` |
 | `teckit` | TeX Live `20260301` (`libs/teckit`) | CPL-1.0 / LGPLv2.1+ | Font encoding mapping for `xetex` |
 | `libpng` | TeX Live `20260301` (`libs/libpng`) | libpng License | PNG embedding |
-| `zlib` | TeX Live `20260301` (`libs/zlib`) | zlib License | Compression |
+| `zlib-ng` (`2.3.3`) | `github.com/zlib-ng/zlib-ng` | zlib License | High-performance drop-in compression (`ZLIB_COMPAT=ON`) |
 | `libpaper` | TeX Live `20260301` (`libs/libpaper`) | GPLv2 | Paper size helper for `xdvipdfmx` |
 | ICU (`78.2`) | TeX Live `20260301` (`libs/icu`) | Unicode License v3 | Filtered Lean Core Unicode profile embedded statically in `xetex.wasm` |
 | Fontconfig (`2.19.0`) | `gitlab.freedesktop.org/fontconfig/fontconfig` | MIT (Fontconfig) | External tarball; dynamic font lookup in `xetex.wasm` |

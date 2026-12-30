@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   computeMedian,
+  computeTtfpProfiles,
   evaluateAcceptanceGate,
   formatMarkdownReport,
 } from '../../bench/run-bench.mjs';
@@ -91,12 +92,60 @@ test('evaluateAcceptanceGate fails when xetex+xdvipdfmx cold start regresses bey
 });
 
 test('formatMarkdownReport emits comparison table covering wire size, cold start, pure callMain, and e2e multi-pass', () => {
-  const md = formatMarkdownReport(makePassingReport());
+  const report = makePassingReport();
+  report.wireSize.xdvipdfmx = { rawBytes: 1_000_000, gzipBytes: 400_000, brotliBytes: 320_000 };
+  report.wireSize.bibtex8 = { rawBytes: 300_000, gzipBytes: 95_000, brotliBytes: 75_000 };
+  report.coldStart.xdvipdfmxMs = 15;
+  report.coldStart.bibtex8Ms = 10;
+  report.ttfp = computeTtfpProfiles({
+    wireSize: report.wireSize,
+    coldStart: report.coldStart,
+    firstCompile: { busytexMs: 520, texamMs: 390 },
+  });
+  report.memory = {
+    singleInstance: {
+      busytex: { deltaRssBytes: 100_000_000 },
+      pdftex: { deltaRssBytes: 10_000_000 },
+      xetex: { deltaRssBytes: 20_000_000 },
+      xdvipdfmx: { deltaRssBytes: 6_000_000 },
+      bibtex8: { deltaRssBytes: 4_000_000 },
+    },
+    fourInstances: {
+      busytex: { deltaRssBytes: 180_000_000 },
+      pdftex: { deltaRssBytes: 22_000_000 },
+      xetex: { deltaRssBytes: 45_000_000 },
+      xdvipdfmx: { deltaRssBytes: 11_000_000 },
+      bibtex8: { deltaRssBytes: 10_000_000 },
+    },
+  };
+  const md = formatMarkdownReport(report);
   assert.match(md, /Wire Size/i);
   assert.match(md, /Cold Start/i);
+  assert.match(md, /Time-to-First-PDF/i);
+  assert.match(md, /Memory Footprint/i);
   assert.match(md, /Pure `callMain\(\)`/i);
   assert.match(md, /E2E Multi-Pass/i);
   assert.match(md, /corpus-a-article/);
   assert.match(md, /corpus-b-heavy-paper/);
   assert.match(md, /corpus-c-xelatex-unicode/);
+  assert.match(md, /bibtex8/);
+});
+
+test('computeTtfpProfiles accurately computes download + cold start + compile time', () => {
+  const profiles = computeTtfpProfiles({
+    wireSize: {
+      busytex: { brotliBytes: 8_000_000 },
+      pdftex: { brotliBytes: 500_000 },
+    },
+    coldStart: { busytexMs: 30, pdftexMs: 5 },
+    firstCompile: { busytexMs: 200, texamMs: 180 },
+  });
+  assert.equal(profiles.length, 3);
+  const fast4g = profiles.find((p) => p.id === 'fast-4g');
+  // 10 Mbps = 1,250 bytes/ms -> 8,000,000 / 1250 = 6400 ms; 500,000 / 1250 = 400 ms
+  assert.equal(fast4g.busytexDownloadMs, 6400);
+  assert.equal(fast4g.texamDownloadMs, 400);
+  assert.equal(fast4g.busytexTotalMs, 6630);
+  assert.equal(fast4g.texamTotalMs, 585);
+  assert.ok(fast4g.speedup > 11);
 });

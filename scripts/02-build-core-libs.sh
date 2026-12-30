@@ -40,19 +40,38 @@ export LDFLAGS="-L${SYSROOT}/lib"
 echo "Compiling texam_runtime.o..."
 emcc ${OPT_CFLAGS} -c "${REPO_ROOT}/runtime/texam_runtime.c" -o "${SYSROOT}/lib/texam_runtime.o"
 
-# 2. zlib (static)
+# 2. zlib-ng (static, zlib-compat API replacing stock scalar zlib)
 if [[ ! -f "${SYSROOT}/lib/libz.a" ]]; then
-  echo "Building zlib..."
-  ZLIB_SRC="$(find "${TL_DIR}/libs/zlib" -maxdepth 2 -type d -name 'zlib-src' | head -n 1)"
-  mkdir -p "${WORK_DIR}/zlib"
+  echo "Building zlib-ng ${ZLIB_NG_VERSION} (ZLIB_COMPAT=ON)..."
+  ZLIB_NG_SRC="${SRC_DIR}/zlib-ng-${ZLIB_NG_VERSION}"
+  if [[ ! -d "${ZLIB_NG_SRC}" ]]; then
+    echo "Error: zlib-ng source not found at ${ZLIB_NG_SRC}. Run scripts/00-fetch-source.sh first." >&2
+    exit 1
+  fi
+  mkdir -p "${WORK_DIR}/zlib-ng"
   (
-    cd "${WORK_DIR}/zlib"
-    cp -a "${ZLIB_SRC}/." .
-    emconfigure ./configure --static --prefix="${SYSROOT}"
-    emmake make -j"${JOBS}" libz.a
-    emmake make install
+    cd "${WORK_DIR}/zlib-ng"
+    emcmake cmake "${ZLIB_NG_SRC}" \
+      -G Ninja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="${SYSROOT}" \
+      -DCMAKE_INSTALL_LIBDIR=lib \
+      -DBUILD_SHARED_LIBS=OFF \
+      -DZLIB_COMPAT=ON \
+      -DWITH_NATIVE_INSTRUCTIONS=OFF \
+      -DWITH_OPTIM=ON \
+      -DWITH_NEW_STRATEGIES=ON \
+      -DBUILD_TESTING=OFF \
+      -DZLIB_ENABLE_TESTS=OFF \
+      -DWITH_GTEST=OFF \
+      -DWITH_BENCHMARKS=OFF \
+      -DCMAKE_C_FLAGS="${OPT_CFLAGS}"
+    emmake cmake --build . -j "${JOBS}"
+    emmake cmake --install .
+    test -f "${SYSROOT}/lib/libz.a"
+    test -f "${SYSROOT}/include/zlib.h"
   )
-  maybe_clean_dir "${WORK_DIR}/zlib"
+  maybe_clean_dir "${WORK_DIR}/zlib-ng"
 fi
 
 # 3. libpng (static via TeX Live proxy configure, linked against zlib)

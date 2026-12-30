@@ -16,17 +16,30 @@ test('compile flags enforce modern SIMD128 baseline and -O3 -flto', () => {
   const cxxflags = runFlagFn('texam_cxxflags');
   const optFlags = runFlagFn('texam_wasm_opt_flags');
 
-  for (const flag of ['-O3', '-flto', '-msimd128', '-mbulk-memory', '-mnontrapping-fptoint', '-msign-ext']) {
+  for (const flag of [
+    '-O3',
+    '-flto',
+    '-msimd128',
+    '-mbulk-memory',
+    '-mnontrapping-fptoint',
+    '-msign-ext',
+    '-mtail-call',
+    '-mextended-const',
+  ]) {
     assert.ok(cflags.split(/\s+/).includes(flag), `cflags missing ${flag}: ${cflags}`);
     assert.ok(cxxflags.split(/\s+/).includes(flag), `cxxflags missing ${flag}: ${cxxflags}`);
   }
+  assert.ok(cxxflags.split(/\s+/).includes('-fno-rtti'), `cxxflags missing -fno-rtti: ${cxxflags}`);
 
   for (const flag of [
     '-O3',
+    '--converge',
     '--enable-simd',
     '--enable-bulk-memory',
     '--enable-nontrapping-float-to-int',
     '--enable-sign-ext',
+    '--enable-tail-call',
+    '--enable-extended-const',
     '--strip-debug',
   ]) {
     assert.ok(optFlags.split(/\s+/).includes(flag), `wasm-opt flags missing ${flag}: ${optFlags}`);

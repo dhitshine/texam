@@ -5,15 +5,15 @@ _TEXAM_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 _TEXAM_POST_JS="${_TEXAM_REPO_ROOT}/runtime/texam_post.js"
 
 texam_cflags() {
-  printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
+  printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -mtail-call -mextended-const"
 }
 
 texam_cxxflags() {
-  printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
+  printf '%s' "-O3 -flto -fno-rtti -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -mtail-call -mextended-const"
 }
 
 texam_wasm_opt_flags() {
-  printf '%s' "-O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --strip-debug"
+  printf '%s' "-O3 --converge --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --enable-tail-call --enable-extended-const --strip-debug"
 }
 
 texam_link_flags() {
@@ -48,10 +48,13 @@ texam_link_flags() {
   esac
 
   printf '%s' \
-    "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext" \
+    "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext -mtail-call -mextended-const" \
     " -sMODULARIZE=1" \
     " -sEXPORT_ES6=1" \
     " -sENVIRONMENT=web,worker,node" \
+    " -sMIN_CHROME_VERSION=114" \
+    " -sMIN_FIREFOX_VERSION=121" \
+    " -sMIN_SAFARI_VERSION=180000" \
     " -sINVOKE_RUN=0" \
     " -sEXIT_RUNTIME=0" \
     " -sFORCE_FILESYSTEM=1" \

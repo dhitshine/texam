@@ -10,16 +10,24 @@ load_versions
 SRC_DIR="${SRC_DIR:-${REPO_ROOT}/build/src}"
 TARBALL_DIR="${TARBALL_DIR:-${REPO_ROOT}/.cache/tarballs}"
 TL_DIR="${SRC_DIR}/texlive-${TEXLIVE_VERSION}-source"
+ZLIB_NG_DIR="${SRC_DIR}/zlib-ng-${ZLIB_NG_VERSION}"
 FC_DIR="${SRC_DIR}/fontconfig-${FONTCONFIG_VERSION}"
 EXPAT_DIR="${SRC_DIR}/expat-${EXPAT_VERSION}"
 
 TL_TARBALL="${TARBALL_DIR}/texlive-${TEXLIVE_VERSION}-source.tar.xz"
+ZLIB_NG_TARBALL="${TARBALL_DIR}/zlib-ng-${ZLIB_NG_VERSION}.tar.gz"
 FC_TARBALL="${TARBALL_DIR}/fontconfig-${FONTCONFIG_VERSION}.tar.xz"
 EXPAT_TARBALL="${TARBALL_DIR}/expat-${EXPAT_VERSION}.tar.bz2"
 
 mkdir -p "${SRC_DIR}" "${TARBALL_DIR}"
 
 download_verified "${TEXLIVE_TARBALL_URL}" "${TL_TARBALL}" "${TEXLIVE_TARBALL_SHA256}"
+download_verified "${ZLIB_NG_TARBALL_URL}" "${ZLIB_NG_TARBALL}" "${ZLIB_NG_TARBALL_SHA256}"
+if [[ ! -d "${ZLIB_NG_DIR}" ]]; then
+  echo "Extracting zlib-ng ${ZLIB_NG_VERSION}..."
+  tar -xzf "${ZLIB_NG_TARBALL}" -C "${SRC_DIR}"
+fi
+
 if [[ "${SKIP_XETEX_DEPS:-0}" != "1" ]]; then
   download_verified "${FONTCONFIG_TARBALL_URL}" "${FC_TARBALL}" "${FONTCONFIG_TARBALL_SHA256}"
   download_verified "${EXPAT_TARBALL_URL}" "${EXPAT_TARBALL}" "${EXPAT_TARBALL_SHA256}"
@@ -54,6 +62,11 @@ if [[ ! -d "${TL_DIR}" ]]; then
     "${TOP}/texk/web2c" \
     "${TOP}/texk/dvipdfm-x" \
     "${TOP}/texk/bibtex-x"
+fi
+
+if [[ ! -d "${ZLIB_NG_DIR}" ]]; then
+  echo "Extracting zlib-ng ${ZLIB_NG_VERSION}..."
+  tar -xzf "${ZLIB_NG_TARBALL}" -C "${SRC_DIR}"
 fi
 
 if [[ "${SKIP_XETEX_DEPS:-0}" != "1" ]]; then

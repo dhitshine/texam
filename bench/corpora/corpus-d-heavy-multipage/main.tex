@@ -1,0 +1,42 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\title{TeXam Benchmark Corpus D: Heavy Multi-Page Report with Math and Graphics}
+\author{TeXam Suite}
+\date{2026-12-30}
+\newcommand{\benchsection}[1]{%
+  \section{Analysis Section #1}
+  Paragraph #1.1 discussing numerical convergence, typesetting throughput, and PDF stream compression in \TeX{} with inline mathematics $E_{#1} = mc^2 + \sum_{k=1}^{n} \frac{1}{k^2 + #1}$ and cross-references to Table~\ref{tab:#1}.
+  \begin{equation}
+    I_{#1,1} = \int_{0}^{\infty} x^{2} e^{-x/#1} \, dx = 2 \cdot #1^{3}
+  \end{equation}
+  Paragraph #1.2 evaluating layout stability across multi-page floats, font metrics, and embedded vector/raster assets for section~#1.
+  \begin{align}
+    S_{#1} &= \sum_{m=1}^{M} \frac{(-1)^{m+1}}{m + #1} = \ln 2 + \mathcal{O}\!\left(\frac{1}{M}\right), \\
+    A_{#1} &= \begin{pmatrix} #1 & 1 & 0 \\ 0 & #1 & 1 \\ 1 & 0 & #1 \end{pmatrix}.
+  \end{align}
+  \begin{center}
+  \begin{tabular}{lrrr}
+  \hline
+  Stage & Samples & Median & Delta \\
+  \hline
+  Parse #1 & 100 & 12.#1 & 0.4 \\
+  Shape #1 & 100 & 18.#1 & 0.7 \\
+  Emit #1  & 100 & 24.#1 & 1.1 \\
+  \hline
+  \end{tabular}
+  \label{tab:#1}
+  \end{center}
+  \noindent\includegraphics[width=1cm]{sample.png}\quad\includegraphics[width=1cm]{sample.pdf}\par
+}
+\begin{document}
+\maketitle
+\tableofcontents
+\benchsection{1}\benchsection{2}\benchsection{3}\benchsection{4}\benchsection{5}
+\benchsection{6}\benchsection{7}\benchsection{8}\benchsection{9}\benchsection{10}
+\benchsection{11}\benchsection{12}\benchsection{13}\benchsection{14}\benchsection{15}
+\benchsection{16}\benchsection{17}\benchsection{18}\benchsection{19}\benchsection{20}
+\benchsection{21}\benchsection{22}\benchsection{23}\benchsection{24}\benchsection{25}
+\benchsection{26}\benchsection{27}\benchsection{28}\benchsection{29}\benchsection{30}
+\end{document}

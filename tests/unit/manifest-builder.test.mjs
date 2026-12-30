@@ -26,6 +26,9 @@ function makeFakeDist() {
 const SAMPLE_VERSIONS = {
   TEXLIVE_TARBALL_URL: 'https://example.org/texlive-20260301-source.tar.xz',
   TEXLIVE_TARBALL_SHA256: 'a'.repeat(64),
+  ZLIB_NG_VERSION: '2.3.3',
+  ZLIB_NG_TARBALL_URL: 'https://example.org/zlib-ng-2.3.3.tar.gz',
+  ZLIB_NG_TARBALL_SHA256: 'z'.repeat(64),
   FONTCONFIG_VERSION: '2.19.0',
   FONTCONFIG_TARBALL_URL: 'https://example.org/fontconfig-2.19.0.tar.xz',
   FONTCONFIG_TARBALL_SHA256: 'b'.repeat(64),
@@ -57,7 +60,14 @@ test('builds valid schemaVersion 1 manifest with exact SHA-256 and byte counts',
     assert.deepEqual(manifest.abi, {
       filesystem: 'emscripten-classic-memfs',
       argvConvention: 'posix-thisProgram',
-      wasmFeatures: ['simd128', 'bulk-memory', 'nontrapping-fptoint', 'sign-ext'],
+      wasmFeatures: [
+        'simd128',
+        'bulk-memory',
+        'nontrapping-fptoint',
+        'sign-ext',
+        'tail-call',
+        'extended-const',
+      ],
       singleThreaded: true,
     });
 
@@ -72,7 +82,7 @@ test('builds valid schemaVersion 1 manifest with exact SHA-256 and byte counts',
     ]);
     assert.deepEqual(
       manifest.provenance.externalLibraries.map((lib) => lib.name),
-      ['fontconfig', 'expat'],
+      ['zlib-ng', 'fontconfig', 'expat'],
     );
 
     for (const mod of ['pdftex', 'xetex', 'xdvipdfmx', 'bibtex8']) {

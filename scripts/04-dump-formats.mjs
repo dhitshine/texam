@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { loadMacroSnapshot } from './lib/macro-snapshot.mjs';
+import { filterLanguageDat, loadMacroSnapshot } from './lib/macro-snapshot.mjs';
 import { loadVersionsEnv } from './lib/siglum-cache.mjs';
 
 const FONTS_CONF = `<?xml version="1.0"?>
@@ -256,6 +256,20 @@ async function main() {
     snapshotId: isCustomSnapshot ? undefined : versions.MACRO_SNAPSHOT_ID,
     expectedManifestSha256: isCustomSnapshot ? '' : versions.MACRO_SNAPSHOT_MANIFEST_SHA256,
   });
+
+  // Unless the caller explicitly passed --language-dat, comment out languages whose
+  // hyphenation pattern files are not present in the snapshot (e.g., slim Siglum bundles).
+  const langDatPath = '/texlive/texmf-dist/tex/generic/config/language.dat';
+  if (!args.languageDatPath && snapshot.files.has(langDatPath)) {
+    const rawLangDat = new TextDecoder().decode(snapshot.files.get(langDatPath));
+    const filtered = filterLanguageDat(rawLangDat, snapshot.files);
+    if (filtered.prunedCount > 0) {
+      snapshot.files.set(langDatPath, new TextEncoder().encode(filtered.text));
+      console.log(
+        `Filtered language.dat against snapshot: kept ${filtered.keptCount} languages, pruned ${filtered.prunedCount} missing patterns`,
+      );
+    }
+  }
 
   const formatsDir = path.join(args.distDir, 'formats');
   await dumpFormat({

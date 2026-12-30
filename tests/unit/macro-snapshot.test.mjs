@@ -7,6 +7,7 @@ import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 
 import {
+  filterLanguageDat,
   loadMacroSnapshot,
   normalizeSnapshotPath,
 } from '../../scripts/lib/macro-snapshot.mjs';
@@ -274,4 +275,31 @@ test('rejects truncated or non-gzip .data.gz bundle files instead of passing thr
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('filterLanguageDat keeps available patterns with synonyms and comments out missing ones', () => {
+  const files = new Map([
+    ['/texlive/texmf-dist/tex/generic/hyphen/hyphen.tex', new Uint8Array()],
+    ['/texlive/texmf-dist/tex/generic/hyph-utf8/loadhyph/loadhyph-en-gb.tex', new Uint8Array()],
+  ]);
+  const raw = [
+    '% comment',
+    'english hyphen.tex % default',
+    '=usenglish',
+    'german-x-2024-02-28 dehypht-x-2024-02-28.tex',
+    '=german-x-latest',
+    'ukenglish loadhyph-en-gb.tex',
+    '=british',
+    '',
+  ].join('\n');
+
+  const res = filterLanguageDat(raw, files);
+  assert.equal(res.keptCount, 2);
+  assert.equal(res.prunedCount, 1);
+  assert.match(res.text, /^english hyphen\.tex/m);
+  assert.match(res.text, /^=usenglish$/m);
+  assert.match(res.text, /^%! pruned .*german-x-2024-02-28/m);
+  assert.match(res.text, /^%! pruned .*=german-x-latest$/m);
+  assert.match(res.text, /^ukenglish loadhyph-en-gb\.tex$/m);
+  assert.match(res.text, /^=british$/m);
 });

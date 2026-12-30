@@ -14,6 +14,57 @@ const TEXMF_CNF_DEST = '/texlive/texmf-dist/web2c/texmf.cnf';
 const LANGUAGE_DAT_DEST = '/texlive/texmf-dist/tex/generic/config/language.dat';
 const LANGUAGE_DEF_DEST = '/texlive/texmf-dist/tex/generic/config/language.def';
 
+export function filterLanguageDat(rawText, filesMap) {
+  const availableBasenames = new Set();
+  for (const filePath of filesMap.keys()) {
+    availableBasenames.add(path.posix.basename(filePath));
+  }
+
+  const outLines = [];
+  let keptCount = 0;
+  let prunedCount = 0;
+  let lastLangKept = true;
+
+  for (const line of rawText.split(/\r?\n/)) {
+    const uncommented = line.split('%')[0].trim();
+    if (!uncommented) {
+      outLines.push(line);
+      continue;
+    }
+
+    if (uncommented.startsWith('=')) {
+      if (lastLangKept) {
+        outLines.push(line);
+      } else {
+        outLines.push(`%! pruned (missing parent pattern): ${line}`);
+      }
+      continue;
+    }
+
+    const parts = uncommented.split(/\s+/);
+    const patternFile = parts[1];
+    const exceptionFile = parts[2];
+    const hasPattern = Boolean(patternFile && availableBasenames.has(patternFile));
+    const hasException = !exceptionFile || availableBasenames.has(exceptionFile);
+
+    if (hasPattern && hasException) {
+      lastLangKept = true;
+      keptCount += 1;
+      outLines.push(line);
+    } else {
+      lastLangKept = false;
+      prunedCount += 1;
+      outLines.push(`%! pruned (missing ${patternFile ?? 'pattern'}): ${line}`);
+    }
+  }
+
+  return {
+    text: outLines.join('\n'),
+    keptCount,
+    prunedCount,
+  };
+}
+
 export function normalizeSnapshotPath(rawPath) {
   if (typeof rawPath !== 'string' || rawPath.length === 0 || rawPath.includes('\0')) {
     throw new Error(`Invalid snapshot path: ${JSON.stringify(rawPath)}`);

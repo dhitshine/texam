@@ -1,9 +1,10 @@
 name: Build & Verify TeXam
 
 on:
-  push:
-    branches: [main]
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
   workflow_dispatch:
   workflow_call:
     inputs:

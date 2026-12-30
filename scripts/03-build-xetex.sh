@@ -322,8 +322,8 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
   mkdir -p "${WORK_DIR}/icu"
   (
     cd "${WORK_DIR}/icu"
-    ICU_DATA_FILTER_FILE="${ICU_FILTER_FILE}" \
     icu_cv_host_frag=mh-linux \
+    ac_cv_header_elf_h=no \
       emconfigure "${ICU_SRC}/source/configure" \
       --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
@@ -342,8 +342,104 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
       --disable-strict \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}"
-    emmake make install
+
+    # XeTeX only links libicuuc + libicudata (skip unused i18n and wasm tool binaries).
+    emmake make -C stubdata -j"${JOBS}"
+    emmake make -C common -j"${JOBS}"
+    emmake make -C common install
+    test -f "${SYSROOT}/lib/libicuuc.a"
+    test -f "${SYSROOT}/include/unicode/uversion.h"
+
+    # TeX Live ships pre-packaged data/in/icudt*l.dat (~22 MB); prune it via native icupkg
+    # using config/icu-filter.json and emit portable C via genccode (avoids ELF match-arch failure).
+    ICU_NATIVE_LD="${ICU_NATIVE_DIR}/lib:${ICU_NATIVE_DIR}/stubdata:${ICU_NATIVE_DIR}/tools/ctestfw"
+    ICU_DAT_IN="$(find "${ICU_SRC}/source/data/in" -maxdepth 1 -name 'icudt*l.dat' | head -n 1)"
+    test -f "${ICU_DAT_IN}"
+    ICU_DAT_BASE="$(basename "${ICU_DAT_IN}" .dat)"
+    ICU_ENTRY="${ICU_DAT_BASE%l}"
+    mkdir -p filtered
+
+    LD_LIBRARY_PATH="${ICU_NATIVE_LD}" "${ICU_NATIVE_DIR}/bin/icupkg" \
+      --list "${ICU_DAT_IN}" > filtered/all-items.txt
+
+    python3 - "${ICU_FILTER_FILE}" filtered/all-items.txt filtered/remove.txt <<'PYEOF'
+import json, re, sys
+
+filter_path, all_path, remove_path = sys.argv[1:4]
+cfg = json.load(open(filter_path, encoding="utf-8"))
+ff = cfg.get("featureFilters", {})
+
+conv_patterns = [re.compile(p) for p in ff.get("conversion_mappings", {}).get("includelist", [])]
+# Canonical ICU .cnv table names for Latin / Windows-125x / MacRoman encodings.
+conv_patterns.append(re.compile(r"^(ibm-850|ibm-912|ibm-923|ibm-534[678]|macos-0_)"))
+brkitr_rule_patterns = [re.compile(p) for p in ff.get("brkitr_rules", {}).get("includelist", [])]
+brkitr_locales = set(ff.get("brkitr_tree", {}).get("includelist", ["root"]))
+root_locales = set(cfg.get("localeFilter", {}).get("includelist", ["root"]))
+
+core_icu = {"pnames.icu", "ubidi.icu", "ucase.icu", "uprops.icu", "ulayout.icu", "uemoji.icu"}
+if ff.get("cnvalias") == "include":
+    core_icu.add("cnvalias.icu")
+if ff.get("unames") != "exclude":
+    core_icu.add("unames.icu")
+
+kept, removed = [], []
+for raw in open(all_path, encoding="utf-8"):
+    item = raw.strip()
+    if not item:
+        continue
+    keep = False
+    if item in core_icu or item.endswith(".nrm"):
+        keep = True
+    elif "/" not in item and item.endswith(".res"):
+        stem = item[:-4]
+        if stem in root_locales or stem in {"pool", "res_index"}:
+            keep = True
+    elif "/" not in item and item.endswith(".cnv"):
+        stem = item[:-4]
+        if any(p.search(stem) for p in conv_patterns):
+            keep = True
+    elif item.startswith("brkitr/"):
+        sub = item[len("brkitr/"):]
+        if sub.endswith(".res"):
+            stem = sub[:-4]
+            if stem in brkitr_locales or stem in {"pool", "res_index"}:
+                keep = True
+        elif sub.endswith(".brk"):
+            stem = sub[:-4]
+            if any(p.search(stem) for p in brkitr_rule_patterns):
+                keep = True
+        elif sub.endswith(".dict") and ff.get("brkitr_dictionaries") != "exclude":
+            keep = True
+    if keep:
+        kept.append(item)
+    else:
+        removed.append(item)
+
+with open(remove_path, "w", encoding="utf-8") as out:
+    for item in removed:
+        out.write(item + "\n")
+
+print(f"ICU data filter: kept {len(kept)} items, removed {len(removed)} items")
+print("Kept items:", ", ".join(kept[:30]) + (" ..." if len(kept) > 30 else ""))
+if "cnvalias.icu" not in kept or "brkitr/root.res" not in kept:
+    raise SystemExit("Error: required ICU entries missing from kept set")
+PYEOF
+
+    LD_LIBRARY_PATH="${ICU_NATIVE_LD}" "${ICU_NATIVE_DIR}/bin/icupkg" \
+      --ignore-deps -r filtered/remove.txt "${ICU_DAT_IN}" "filtered/${ICU_DAT_BASE}.dat"
+
+    GENCCODE="${ICU_NATIVE_DIR}/bin/genccode"
+    if [[ ! -x "${GENCCODE}" ]]; then
+      GENCCODE="${ICU_NATIVE_DIR}/sbin/genccode"
+    fi
+    LD_LIBRARY_PATH="${ICU_NATIVE_LD}" "${GENCCODE}" \
+      -e "${ICU_ENTRY}" -f "${ICU_DAT_BASE}_dat" -d filtered "filtered/${ICU_DAT_BASE}.dat"
+
+    emcc ${OPT_CFLAGS} -DU_STATIC_IMPLEMENTATION -I"${SYSROOT}/include" \
+      -c "filtered/${ICU_DAT_BASE}_dat.c" -o "filtered/${ICU_DAT_BASE}_dat.o"
+    rm -f "${SYSROOT}/lib/libicudata.a"
+    emar rcs "${SYSROOT}/lib/libicudata.a" "filtered/${ICU_DAT_BASE}_dat.o"
+
     # Ensure pkg-config icu-uc + icu-io resolves static libicuuc + libicudata even with --disable-icuio.
     cat > "${SYSROOT}/lib/pkgconfig/icu-uc.pc" <<EOF
 prefix=${SYSROOT}

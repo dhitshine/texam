@@ -4,6 +4,7 @@
  * against Siglum's BusyTeX monolith across three LaTeX corpora.
  */
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
@@ -140,11 +141,11 @@ function parseArgs(argv) {
   return args;
 }
 
-async function createBusyTeXInstance(wasmModule, factory, onLog) {
-  const env = {};
-  configureTexEnv(env);
+async function createBusyTeXInstance(wasmModule, factory, onLog, options = {}) {
+  const prog = options.thisProgram ?? '/bin/busytex';
+  const extraEnv = options.extraEnv ?? {};
   const cfg = {
-    thisProgram: '/bin/busytex',
+    thisProgram: prog,
     noInitialRun: true,
     noExitRuntime: true,
     locateFile: (p) => p,
@@ -156,19 +157,36 @@ async function createBusyTeXInstance(wasmModule, factory, onLog) {
     printErr: (line) => onLog?.(line),
     preRun: [
       (mod) => {
-        if (mod?.ENV) configureTexEnv(mod.ENV);
+        if (mod?.ENV) {
+          configureTexEnv(mod.ENV);
+          Object.assign(mod.ENV, extraEnv);
+        }
       },
     ],
   };
   const mod = await factory(cfg);
-  ensureDir(mod.FS, '/bin');
-  mod.FS.writeFile('/bin/busytex', new Uint8Array());
+  ensureDir(mod.FS, path.posix.dirname(prog));
+  mod.FS.writeFile(prog, new Uint8Array());
   return mod;
 }
 
+function extractBusyTeXCnvAlias(busyWasmBytes) {
+  const buf = Buffer.from(busyWasmBytes);
+  const cval = buf.indexOf('CvAl');
+  if (cval < 12) return null;
+  const start = cval - 12;
+  const nextMagic = buf.indexOf(Buffer.from([0x20, 0x00, 0xda, 0x27]), start + 32);
+  const end = nextMagic > start ? nextMagic : Math.min(buf.byteLength, start + 131072);
+  return new Uint8Array(buf.subarray(start, end));
+}
+
 async function loadBusyTeXFactoryFromBytes(jsBytes) {
+  const req = createRequire(import.meta.url);
   const code = new TextDecoder().decode(jsBytes);
   const fn = new Function(
+    'require',
+    '__filename',
+    '__dirname',
     'self',
     'globalThis',
     'module',
@@ -176,7 +194,7 @@ async function loadBusyTeXFactoryFromBytes(jsBytes) {
     `${code}\n;return (typeof busytex==='function'?busytex:(module&&typeof module.exports==='function'?module.exports:(exports&&typeof exports.default==='function'?exports.default:null)));`,
   );
   const fakeModule = { exports: {} };
-  const factory = fn(globalThis, globalThis, fakeModule, fakeModule.exports);
+  const factory = fn(req, '/busytex.js', '/', globalThis, globalThis, fakeModule, fakeModule.exports);
   if (typeof factory !== 'function') {
     throw new Error('Could not resolve busytex factory from baseline JS');
   }
@@ -200,6 +218,7 @@ async function runCorpusBenchmark({
   fmtBytesMap,
   busyWasm,
   busyFactory,
+  busyCnvAlias,
   texamModules,
   texamFactories,
   runs,
@@ -224,9 +243,13 @@ async function runCorpusBenchmark({
 
       for (const pass of spec.passes) {
         const passLogs = [];
+        const needsBusyIcu = side === 'busytex' && pass.prog === 'xelatex' && busyCnvAlias;
         const mod =
           side === 'busytex'
-            ? await createBusyTeXInstance(busyWasm, busyFactory, (l) => passLogs.push(l))
+            ? await createBusyTeXInstance(busyWasm, busyFactory, (l) => passLogs.push(l), {
+                thisProgram: `/bin/${pass.prog}`,
+                extraEnv: needsBusyIcu ? { ICU_DATA: '/texlive/icu' } : {},
+              })
             : await instantiateEngine(texamModules[pass.engine], texamFactories[pass.engine], {
                 thisProgram: `/bin/${pass.prog}`,
                 onStdout: (l) => passLogs.push(l),
@@ -238,12 +261,19 @@ async function runCorpusBenchmark({
           fmtExtras.set(pass.fmtMount, fmtBytesMap.get(pass.fmtKey));
         }
         mountBundleFiles(mod.FS, bundleSet, fmtExtras);
+        if (needsBusyIcu) {
+          // BusyTeX monolith requires cnvalias.icu on disk; TeXam embeds ICU natively without /texlive/icu.
+          ensureDir(mod.FS, '/texlive/icu/icudt78l');
+          mod.FS.writeFile('/texlive/icu/icudt78l/cnvalias.icu', busyCnvAlias);
+          mod.FS.writeFile('/texlive/icu/cnvalias.icu', busyCnvAlias);
+        }
         ensureDir(mod.FS, '/work');
         for (const [dest, data] of extraWorkFiles) mod.FS.writeFile(dest, data);
         for (const [dest, data] of carriedAux) mod.FS.writeFile(dest, data);
         mod.FS.chdir('/work');
 
-        const argv = side === 'busytex' ? [pass.prog, ...pass.args] : [...pass.args];
+        const busyArgs = pass.fmtKey ? [`-fmt=${pass.fmtKey}`, ...pass.args] : [...pass.args];
+        const argv = side === 'busytex' ? [pass.prog, ...busyArgs] : [...pass.args];
         const t0 = performance.now();
         const rc = mod.callMain(argv);
         mod._flush_streams?.();
@@ -301,6 +331,7 @@ async function main() {
     versions.BUSYTEX_BASELINE_JS_SHA256,
   );
   const busyComp = compressBuffer(busyWasmBytes);
+  const busyCnvAlias = extractBusyTeXCnvAlias(busyWasmBytes);
   const busyFactory = await loadBusyTeXFactoryFromBytes(busyJsBytes);
   const busyWasm = await WebAssembly.compile(busyWasmBytes);
 
@@ -384,6 +415,10 @@ async function main() {
     'amsmath',
     'graphics',
     'hyperref',
+    'tex-generic',
+    'tex-latex-misc',
+    'utils',
+    'extra',
     'bibtex',
     'fmt-pdflatex',
     'fonts-cm',
@@ -464,6 +499,7 @@ async function main() {
         fmtBytesMap,
         busyWasm,
         busyFactory,
+        busyCnvAlias,
         texamModules,
         texamFactories,
         runs: args.runs,

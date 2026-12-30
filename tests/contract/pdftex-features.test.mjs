@@ -17,6 +17,8 @@ const PDF_BUNDLES = [
   'core',
   'l3',
   'graphics',
+  'hyperref',
+  'tex-latex-misc',
   'fonts-cm',
   'fonts-misc',
   'fonts-lm-tfm',

@@ -571,6 +571,79 @@ mkdir -p "${WORK_DIR}/web2c"
     CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/pplib -I${SYSROOT}/include/freetype2 -I${SYSROOT}/include/harfbuzz -DGRAPHITE2_STATIC -DU_STATIC_IMPLEMENTATION" \
     LDFLAGS="-L${SYSROOT}/lib"
 
+  # Generate web2c C sources first, then rewrite xeqlevel's negative static offset
+  # (`#define xeqlevel (zzzaa - (int)(intbase))` where intbase*2 ~ 13.3 MB > &zzzaa).
+  # In 32-bit WebAssembly, LLVM/wasm-ld wraps (&zzzaa - intbase*2) to 0xFFxxxxxx inside
+  # `i32.load16_u offset=0xFFxxxxxx`, which WebAssembly evaluates in 33-bit unsigned math
+  # (> 4 GiB -> instant RuntimeError: memory access out of bounds in unsave()).
+  emmake make -j"${JOBS}" xetexd.h xetex0.c xetexini.c \
+    PPLIB_INCLUDES="-I${SYSROOT}/include/pplib" \
+    PPLIB_LIBS="${SYSROOT}/lib/libpplib.a" \
+    PPLIB_DEPEND=""
+
+  python3 - <<'PYEOF'
+import re
+
+hdr = open("xetexd.h", encoding="utf-8").read()
+pat = re.compile(
+    r"#define\s+xeqlevel\s*\(\s*(\w+)\s*-\s*\(int\)\(intbase\)\s*\)\s*\n"
+    r"(\s*EXTERN\s+quarterword\s+\1\s*\[[^\]]+\]\s*;)"
+)
+m = pat.search(hdr)
+assert m, "Expected web2c shifted array macro for xeqlevel in xetexd.h"
+arr_name = m.group(1)
+decl_line = m.group(2)
+replacement = (
+    f"{decl_line}\n"
+    f"static inline quarterword *texam_xeqlevel_base(void) {{\n"
+    f"  quarterword *p = {arr_name};\n"
+    f'  __asm__("" : "+r"(p));\n'
+    f"  return p;\n"
+    f"}}\n"
+)
+hdr_new = hdr[:m.start()] + replacement + hdr[m.end():]
+open("xetexd.h", "w", encoding="utf-8").write(hdr_new)
+
+def rewrite_xeqlevel_subscripts(src):
+    out = []
+    i = 0
+    count = 0
+    n = len(src)
+    token = re.compile(r"\bxeqlevel\s*\[")
+    while i < n:
+        mm = token.search(src, i)
+        if not mm:
+            out.append(src[i:])
+            break
+        out.append(src[i:mm.start()])
+        j = mm.end()
+        depth = 1
+        while j < n and depth > 0:
+            if src[j] == "[":
+                depth += 1
+            elif src[j] == "]":
+                depth -= 1
+            j += 1
+        assert depth == 0, "Unbalanced bracket in xeqlevel subscript"
+        inner = src[mm.end():j - 1]
+        out.append(f"texam_xeqlevel_base()[({inner}) - (int)(intbase)]")
+        count += 1
+        i = j
+    return "".join(out), count
+
+total = 0
+for fname in ("xetexini.c", "xetex0.c"):
+    src = open(fname, encoding="utf-8").read()
+    rewritten, c = rewrite_xeqlevel_subscripts(src)
+    assert not re.search(r"\bxeqlevel\b", rewritten), f"Unrewritten xeqlevel reference left in {fname}"
+    if c:
+        open(fname, "w", encoding="utf-8").write(rewritten)
+    total += c
+
+assert total >= 5, f"Expected >= 5 xeqlevel subscript rewrites, got {total}"
+print(f"Rewrote {total} xeqlevel accesses (array {arr_name}) with opaque WASM base pointer barrier.")
+PYEOF
+
   emmake make -j"${JOBS}" xetex \
     PPLIB_INCLUDES="-I${SYSROOT}/include/pplib" \
     PPLIB_LIBS="${SYSROOT}/lib/libpplib.a" \
@@ -607,6 +680,43 @@ mkdir -p "${WORK_DIR}/web2c"
 echo "Optimizing xetex.wasm with wasm-opt..."
 WASM_OPT="$(command -v wasm-opt || echo /emsdk/upstream/bin/wasm-opt)"
 "${WASM_OPT}" ${WASM_OPT_FLAGS} "${OUT_DIR}/xetex.wasm" -o "${OUT_DIR}/xetex.wasm"
+
+# Guard against LLVM/wasm-ld wrapping negative static offsets (>= 0x80000000) into WASM load/store immediates.
+python3 - "${OUT_DIR}/xetex.wasm" <<'PYEOF'
+import sys
+
+buf = open(sys.argv[1], "rb").read()
+def read_uleb(i):
+    val, shift = 0, 0
+    while True:
+        b = buf[i]; i += 1
+        val |= (b & 0x7f) << shift
+        if not (b & 0x80):
+            return val, i
+        shift += 7
+
+i = 8
+code_start = code_end = 0
+while i < len(buf):
+    sec_id = buf[i]; i += 1
+    sec_len, i = read_uleb(i)
+    if sec_id == 10:
+        code_start, code_end = i, i + sec_len
+        break
+    i += sec_len
+
+bad = []
+for off in range(code_start, code_end - 6):
+    op = buf[off]
+    if 0x28 <= op <= 0x3e and buf[off + 1] <= 3:
+        if (buf[off + 2] & 0x80) and (buf[off + 3] & 0x80) and (buf[off + 4] & 0x80) and (buf[off + 5] & 0x80) and (0x08 <= buf[off + 6] <= 0x0f):
+            val, _ = read_uleb(off + 2)
+            bad.append((hex(off), hex(op), hex(val)))
+
+if bad:
+    raise SystemExit(f"Error: wrapped high-bit WASM load/store offset(s) in xetex.wasm: {bad[:10]}")
+print("Verified xetex.wasm has 0 wrapped negative memory offsets.")
+PYEOF
 
 maybe_clean_dir "${WORK_DIR}"
 echo "Built ${OUT_DIR}/xetex.wasm ($(wc -c < "${OUT_DIR}/xetex.wasm") bytes)"

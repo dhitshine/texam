@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Single source of truth for Emscripten compile, link, and wasm-opt flags.
 
+_TEXAM_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+_TEXAM_POST_JS="${_TEXAM_REPO_ROOT}/runtime/texam_post.js"
+
 texam_cflags() {
   printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
 }
@@ -54,8 +57,9 @@ texam_link_flags() {
     " -sFORCE_FILESYSTEM=1" \
     " -sALLOW_MEMORY_GROWTH=1" \
     " -sASSERTIONS=0" \
-    " -sEXPORTED_RUNTIME_METHODS=['FS','ENV','callMain']" \
+    " -sEXPORTED_RUNTIME_METHODS=['FS','MEMFS','ENV','callMain']" \
     " -sEXPORTED_FUNCTIONS=['_main','_flush_streams']" \
+    " --post-js ${_TEXAM_POST_JS}" \
     " -sINITIAL_MEMORY=${initial_mem}" \
     " -sMAXIMUM_MEMORY=${max_mem}" \
     " -sSTACK_SIZE=${stack_size}"

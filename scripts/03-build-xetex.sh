@@ -257,7 +257,8 @@ Version: ${FONTCONFIG_VERSION}
 Libs: -L\${libdir} -lfontconfig -lexpat -lfreetype -lpng -lz
 Cflags: -I\${includedir}
 EOF
-    # Verify static libfontconfig.a links cleanly (including FcPattern* from pattern_lib).
+    # Verify static libfontconfig.a links cleanly via em++ (including FcPattern* from pattern_lib;
+    # Emscripten 7.0.5 emcc with LINK_AS_CXX=0 omits libexceptions.js/__resumeException needed by SJLJ).
     cat > fc_smoke.c <<'EOF'
 #include <fontconfig/fontconfig.h>
 int main(void) {
@@ -266,7 +267,7 @@ int main(void) {
   return FcInit() ? 0 : 1;
 }
 EOF
-    emcc ${OPT_CFLAGS} -I"${SYSROOT}/include" fc_smoke.c \
+    em++ ${OPT_CFLAGS} -I"${SYSROOT}/include" fc_smoke.c \
       -L"${SYSROOT}/lib" -lfontconfig -lexpat -lfreetype -lpng -lz -o fc_smoke.js
     rm -f fc_smoke.c fc_smoke.js fc_smoke.wasm
   )
@@ -558,6 +559,9 @@ mkdir -p "${WORK_DIR}/web2c"
     --with-system-icu \
     ICU_CONFIG=false \
     FT2_CONFIG=false \
+    kpse_cv_have_fontconfig=yes \
+    kpse_cv_fontconfig_includes="-I${SYSROOT}/include" \
+    kpse_cv_fontconfig_libs="-L${SYSROOT}/lib -lfontconfig -lexpat -lfreetype -lpng -lz" \
     BUILDCC=gcc \
     BUILDCFLAGS="-O2" \
     BUILDCPPFLAGS="" \

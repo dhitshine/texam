@@ -111,6 +111,7 @@ test('pdftex: honors thisProgram passed to factory and supports post-init MEMFS 
 
   for (const [filePath, entry] of Object.entries(bundleSet.manifest)) {
     if (!entry?.bundle || !bundleSet.bundles.has(entry.bundle)) continue;
+    if (filePath.endsWith('/ls-R')) continue;
     if (filePath.endsWith('texmf.cnf') || filePath.endsWith('.map') || filePath.endsWith('.pfb') || filePath.endsWith('.enc')) {
       const slash = filePath.lastIndexOf('/');
       ensureDir(mod.FS, slash > 0 ? filePath.slice(0, slash) : '/');

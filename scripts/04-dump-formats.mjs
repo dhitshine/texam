@@ -188,6 +188,7 @@ async function dumpFormat({ distDir, engine, progname, iniFile, mountPath, files
 
   const rc = mod.callMain([
     '-ini',
+    '-etex',
     '--no-shell-escape',
     '--interaction=nonstopmode',
     '--halt-on-error',

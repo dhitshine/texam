@@ -5,9 +5,19 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { loadMacroSnapshot } from './lib/macro-snapshot.mjs';
 import { loadVersionsEnv } from './lib/siglum-cache.mjs';
+
+const FONTS_CONF = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <dir>/texlive/texmf-dist/fonts/opentype</dir>
+  <dir>/texlive/texmf-dist/fonts/truetype</dir>
+  <dir>/texlive/texmf-dist/fonts/type1</dir>
+</fontconfig>
+`;
 
 function parseArgs(argv) {
   const args = {
@@ -49,7 +59,14 @@ function buildTexEnv() {
     TEXMF: '/texlive/texmf-dist',
     TEXMFDOTDIR: '.',
     TEXINPUTS: '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
+    T1FONTS: '.:/texlive/texmf-dist/fonts/type1//',
+    ENCFONTS: '.:/texlive/texmf-dist/fonts/enc//',
     TFMFONTS: '.:/texlive/texmf-dist/fonts/tfm//',
+    VFFONTS: '.:/texlive/texmf-dist/fonts/vf//',
+    OPENTYPEFONTS: '.:/texlive/texmf-dist/fonts/opentype//',
+    TTFONTS: '.:/texlive/texmf-dist/fonts/truetype//',
+    TEXFONTMAPS: '.:/texlive/texmf-dist/fonts/map/dvips//:/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//',
+    TEXPSHEADERS: '.:/texlive/texmf-dist/dvips//:/texlive/texmf-dist/fonts/enc//:/texlive/texmf-dist/fonts/type1//:/texlive/texmf-dist/fonts/type42//',
     FONTCONFIG_PATH: '/texlive',
     FONTCONFIG_FILE: '/texlive/fonts.conf',
     SOURCE_DATE_EPOCH: '1577836800',
@@ -122,14 +139,12 @@ function generateLsR(emFs, files, basePath = '/texlive/texmf-dist') {
 }
 
 async function createEngine(distDir, engine, progname, onLog) {
-  const mjsPath = path.join(distDir, `${engine}.mjs`);
-  const wasmPath = path.join(distDir, `${engine}.wasm`);
-  const code = fs.readFileSync(mjsPath, 'utf8');
+  const mjsPath = path.resolve(distDir, `${engine}.mjs`);
+  const wasmPath = path.resolve(distDir, `${engine}.wasm`);
   const wasmBytes = fs.readFileSync(wasmPath);
   const wasmModule = await WebAssembly.compile(wasmBytes);
 
-  const dataUrl = `data:text/javascript;base64,${Buffer.from(code, 'utf8').toString('base64')}`;
-  const modNs = await import(dataUrl);
+  const modNs = await import(pathToFileURL(mjsPath).href);
   const factory = modNs.default;
   if (typeof factory !== 'function') {
     throw new Error(`Expected default async factory export in ${mjsPath}`);
@@ -160,6 +175,8 @@ async function dumpFormat({ distDir, engine, progname, iniFile, mountPath, files
   const logs = [];
   const mod = await createEngine(distDir, engine, progname, (line) => logs.push(line));
   mountSnapshotFiles(mod.FS, files);
+  ensureDir(mod.FS, '/texlive');
+  mod.FS.writeFile('/texlive/fonts.conf', FONTS_CONF);
   generateLsR(mod.FS, files);
   ensureDir(mod.FS, '/work');
   mod.FS.chdir('/work');
@@ -193,6 +210,8 @@ async function dumpFormat({ distDir, engine, progname, iniFile, mountPath, files
     const smokeLogs = [];
     const smokeMod = await createEngine(distDir, engine, progname, (line) => smokeLogs.push(line));
     mountSnapshotFiles(smokeMod.FS, files);
+    ensureDir(smokeMod.FS, '/texlive');
+    smokeMod.FS.writeFile('/texlive/fonts.conf', FONTS_CONF);
     ensureDir(smokeMod.FS, path.posix.dirname(mountPath));
     smokeMod.FS.writeFile(mountPath, fmtBytes);
     generateLsR(smokeMod.FS, new Map([...files.entries(), [mountPath, fmtBytes]]));

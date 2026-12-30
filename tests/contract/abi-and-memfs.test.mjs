@@ -21,7 +21,13 @@ const ENGINES = [
 ];
 
 for (const { name, prog } of ENGINES) {
-  test(`${name}: loads via data URL, exposes classic MEMFS ABI, and flushes --version output`, async () => {
+  test(`${name}: loads ES6 module, guards worker Blob URL scriptDirectory, exposes classic MEMFS ABI, and flushes --version output`, async () => {
+    const mjsSource = fs.readFileSync(path.join(DEFAULT_DIST_DIR, `${name}.mjs`), 'utf8');
+    assert.ok(
+      mjsSource.includes('locateFile') && !mjsSource.includes('WasmFS'),
+      `${name}.mjs must support locateFile for worker Blob URLs and use classic MEMFS`,
+    );
+
     const stdout = [];
     const stderr = [];
     const mod = await loadEngineViaDataUrl(DEFAULT_DIST_DIR, name, {

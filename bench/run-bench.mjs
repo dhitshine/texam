@@ -140,7 +140,7 @@ function parseArgs(argv) {
   return args;
 }
 
-async function createBusyTeXInstance(wasmModule, factory) {
+async function createBusyTeXInstance(wasmModule, factory, onLog) {
   const env = {};
   configureTexEnv(env);
   const cfg = {
@@ -152,8 +152,8 @@ async function createBusyTeXInstance(wasmModule, factory) {
       WebAssembly.instantiate(wasmModule, imports).then((inst) => cb(inst));
       return {};
     },
-    print: () => {},
-    printErr: () => {},
+    print: (line) => onLog?.(line),
+    printErr: (line) => onLog?.(line),
     preRun: [
       (mod) => {
         if (mod?.ENV) configureTexEnv(mod.ENV);
@@ -220,11 +220,14 @@ async function runCorpusBenchmark({
       const carriedAux = new Map();
 
       for (const pass of spec.passes) {
+        const passLogs = [];
         const mod =
           side === 'busytex'
-            ? await createBusyTeXInstance(busyWasm, busyFactory)
+            ? await createBusyTeXInstance(busyWasm, busyFactory, (l) => passLogs.push(l))
             : await instantiateEngine(texamModules[pass.engine], texamFactories[pass.engine], {
                 thisProgram: `/bin/${pass.prog}`,
+                onStdout: (l) => passLogs.push(l),
+                onStderr: (l) => passLogs.push(l),
               });
 
         const fmtExtras = new Map();
@@ -240,11 +243,13 @@ async function runCorpusBenchmark({
         const argv = side === 'busytex' ? [pass.prog, ...pass.args] : [...pass.args];
         const t0 = performance.now();
         const rc = mod.callMain(argv);
-        mod._flush_streams();
+        mod._flush_streams?.();
         pureMs += performance.now() - t0;
 
         if (rc !== 0) {
-          throw new Error(`${side} ${spec.id} pass ${pass.prog} failed with exit ${rc}`);
+          throw new Error(
+            `${side} ${spec.id} pass ${pass.prog} failed with exit ${rc}:\n${passLogs.slice(-30).join('\n')}`,
+          );
         }
         for (const ext of ['.aux', '.bbl', '.toc', '.out', '.xdv']) {
           const p = `/work/main${ext}`;

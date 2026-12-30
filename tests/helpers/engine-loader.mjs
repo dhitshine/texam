@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { loadVersionsEnv, resolveSiglumBundleSet } from '../../scripts/lib/siglum-cache.mjs';
 
@@ -41,6 +42,8 @@ export function configureTexEnv(env) {
   env.ENCFONTS = '.:/texlive/texmf-dist/fonts/enc//';
   env.TFMFONTS = '.:/texlive/texmf-dist/fonts/tfm//';
   env.VFFONTS = '.:/texlive/texmf-dist/fonts/vf//';
+  env.OPENTYPEFONTS = '.:/texlive/texmf-dist/fonts/opentype//';
+  env.TTFONTS = '.:/texlive/texmf-dist/fonts/truetype//';
   env.TEXFONTMAPS =
     '.:/texlive/texmf-dist/fonts/map/dvips//:/texlive/texmf-dist/fonts/map/pdftex//:/texlive/texmf-dist/texmf-var/fonts/map//';
   env.TEXPSHEADERS =
@@ -52,13 +55,11 @@ export function configureTexEnv(env) {
 }
 
 export async function loadEngineFactory(distDir, engine) {
-  const mjsPath = path.join(distDir, `${engine}.mjs`);
+  const mjsPath = path.resolve(distDir, `${engine}.mjs`);
   let factory = factoryCache.get(mjsPath);
   if (factory) return factory;
 
-  const code = fs.readFileSync(mjsPath, 'utf8');
-  const dataUrl = `data:text/javascript;base64,${Buffer.from(code, 'utf8').toString('base64')}`;
-  const modNs = await import(dataUrl);
+  const modNs = await import(pathToFileURL(mjsPath).href);
   factory = modNs.default;
   assert.equal(typeof factory, 'function', `${engine}.mjs must export default factory function`);
   factoryCache.set(mjsPath, factory);

@@ -98,31 +98,46 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Cache compiled ${{ matrix.engine }} module
+        id: cache-engine
+        uses: actions/cache@v6
+        with:
+          path: |
+            dist/${{ matrix.engine }}.wasm
+            dist/${{ matrix.engine }}.mjs
+          key: texam-engine-${{ matrix.engine }}-${{ runner.os }}-${{ hashFiles('versions.env', 'patches/**', 'config/icu-filter.json', 'runtime/**', 'Dockerfile', 'scripts/00-*.sh', 'scripts/01-*.sh', 'scripts/02-*.sh', 'scripts/03-build-*.sh', 'scripts/lib/*.sh') }}
+
       - name: Free unused runner disk space
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift
           df -h
 
       - name: Load pinned versions
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         id: versions
         run: |
           source versions.env
           echo "emsdk=${EMSDK_VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Download and extract base build tarball (preserving +x and symlinks)
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         uses: actions/download-artifact@v8
         with:
           name: texam-base
           path: .
 
       - name: Extract texam-base.tar
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         run: tar -xf texam-base.tar && rm -f texam-base.tar
 
       - name: Build CI toolchain image from Dockerfile base target
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         run: |
           docker build --target base --build-arg EMSDK_VERSION="${{ steps.versions.outputs.emsdk }}" -t texam-ci-base .
 
       - name: Compile and optimize ${{ matrix.engine }} (runner UID/GID)
+        if: steps.cache-engine.outputs.cache-hit != 'true'
         run: |
           mkdir -p dist
           docker run --rm \

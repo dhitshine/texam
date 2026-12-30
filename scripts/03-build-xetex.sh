@@ -104,28 +104,39 @@ if [[ ! -f "${SYSROOT}/lib/libgraphite2.a" ]]; then
   maybe_clean_dir "${WORK_DIR}/graphite2"
 fi
 
-# 4. harfbuzz (static, with freetype2 + graphite2)
+# 4. harfbuzz (static via TeX Live proxy configure, single-threaded -DHB_NO_MT + hb-subset)
 if [[ ! -f "${SYSROOT}/lib/libharfbuzz.a" ]]; then
   echo "Building harfbuzz..."
-  HB_SRC="$(find "${TL_DIR}/libs/harfbuzz" -maxdepth 2 -type d -name 'harfbuzz-src' | head -n 1)"
   mkdir -p "${WORK_DIR}/harfbuzz"
   (
     cd "${WORK_DIR}/harfbuzz"
-    emconfigure "${HB_SRC}/configure" \
+    emconfigure "${TL_DIR}/libs/harfbuzz/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
-      --prefix="${SYSROOT}" \
       --disable-shared \
       --enable-static \
-      --with-freetype=yes \
-      --with-graphite2=yes \
-      --with-glib=no \
-      --with-icu=no \
-      --with-cairo=no \
-      --with-gobject=no \
+      --with-system-graphite2 \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
     emmake make -j"${JOBS}"
-    emmake make install
+    test -f libharfbuzz.a
+    cp -f libharfbuzz.a "${SYSROOT}/lib/libharfbuzz.a"
+    mkdir -p "${SYSROOT}/include/harfbuzz"
+    cp -fL include/*.h "${SYSROOT}/include/harfbuzz/"
+    cat > "${SYSROOT}/lib/pkgconfig/harfbuzz.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include/harfbuzz
+
+Name: harfbuzz
+Description: TeX Live Emscripten HarfBuzz library
+Version: 14.5.1
+Requires.private: graphite2
+Libs: -L\${libdir} -lharfbuzz -lgraphite2
+Cflags: -I\${includedir}
+EOF
+    cp -f "${SYSROOT}/lib/pkgconfig/harfbuzz.pc" "${SYSROOT}/lib/pkgconfig/harfbuzz-subset.pc"
   )
   maybe_clean_dir "${WORK_DIR}/harfbuzz"
 fi
@@ -176,23 +187,41 @@ EOF
   maybe_clean_dir "${WORK_DIR}/fontconfig"
 fi
 
-# 6. teckit (static)
+# 6. teckit (static via TeX Live proxy configure)
 if [[ ! -f "${SYSROOT}/lib/libTECkit.a" ]]; then
   echo "Building teckit..."
-  TK_SRC="$(find "${TL_DIR}/libs/teckit" -maxdepth 2 -type d -name 'TECkit-src' | head -n 1)"
   mkdir -p "${WORK_DIR}/teckit"
   (
     cd "${WORK_DIR}/teckit"
-    emconfigure "${TK_SRC}/configure" \
+    emconfigure "${TL_DIR}/libs/teckit/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
-      --prefix="${SYSROOT}" \
       --disable-shared \
       --enable-static \
       --with-system-zlib \
+      --with-zlib-includes="${SYSROOT}/include" \
+      --with-zlib-libdir="${SYSROOT}/lib" \
       CFLAGS="${OPT_CFLAGS}" \
       CXXFLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}"
-    emmake make install
+    emmake make -j"${JOBS}" libTECkit.a
+    emmake make -C include/teckit
+    test -f libTECkit.a
+    cp -f libTECkit.a "${SYSROOT}/lib/libTECkit.a"
+    mkdir -p "${SYSROOT}/include/teckit"
+    cp -fL include/teckit/*.h "${SYSROOT}/include/teckit/"
+    cat > "${SYSROOT}/lib/pkgconfig/teckit.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: teckit
+Description: TeX Live Emscripten TECkit library
+Version: 2.5.13
+Requires.private: zlib
+Libs: -L\${libdir} -lTECkit -lz
+Cflags: -I\${includedir}
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/teckit"
 fi

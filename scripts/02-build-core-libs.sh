@@ -54,25 +54,40 @@ if [[ ! -f "${SYSROOT}/lib/libz.a" ]]; then
   maybe_clean_dir "${WORK_DIR}/zlib"
 fi
 
-# 3. libpng (static, linked against zlib)
+# 3. libpng (static via TeX Live proxy configure, linked against zlib)
 if [[ ! -f "${SYSROOT}/lib/libpng.a" ]]; then
   echo "Building libpng..."
-  PNG_SRC="$(find "${TL_DIR}/libs/libpng" -maxdepth 2 -type d -name 'libpng-src' | head -n 1)"
   mkdir -p "${WORK_DIR}/libpng"
   (
     cd "${WORK_DIR}/libpng"
-    emconfigure "${PNG_SRC}/configure" \
+    emconfigure "${TL_DIR}/libs/libpng/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
-      --prefix="${SYSROOT}" \
       --disable-shared \
       --enable-static \
-      --disable-arm-neon \
-      --disable-tools \
-      --disable-tests \
+      --with-system-zlib \
+      --with-zlib-includes="${SYSROOT}/include" \
+      --with-zlib-libdir="${SYSROOT}/lib" \
+      CFLAGS="${OPT_CFLAGS}" \
       CPPFLAGS="-I${SYSROOT}/include" \
       LDFLAGS="-L${SYSROOT}/lib"
     emmake make -j"${JOBS}"
-    emmake make install
+    test -f libpng.a
+    cp -f libpng.a "${SYSROOT}/lib/libpng.a"
+    cp -fL include/*.h "${SYSROOT}/include/"
+    cat > "${SYSROOT}/lib/pkgconfig/libpng.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: libpng
+Description: TeX Live Emscripten libpng library
+Version: 1.6.59
+Requires.private: zlib
+Libs: -L\${libdir} -lpng -lz
+Cflags: -I\${includedir}
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/libpng"
 fi
@@ -126,20 +141,23 @@ EOF
   maybe_clean_dir "${WORK_DIR}/kpathsea-stage"
 fi
 
-# 5. libpaper (static, bundled in TeX Live libs/libpaper)
+# 5. libpaper (static via TeX Live proxy configure)
 if [[ ! -f "${SYSROOT}/lib/libpaper.a" ]]; then
   echo "Building libpaper..."
-  PAPER_SRC="$(find "${TL_DIR}/libs/libpaper" -maxdepth 2 -type d -name 'libpaper-src' | head -n 1)"
   mkdir -p "${WORK_DIR}/libpaper"
   (
     cd "${WORK_DIR}/libpaper"
-    emconfigure "${PAPER_SRC}/configure" \
+    emconfigure "${TL_DIR}/libs/libpaper/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
-      --prefix="${SYSROOT}" \
       --disable-shared \
-      --enable-static
-    emmake make -j"${JOBS}"
-    emmake make install
+      --enable-static \
+      CFLAGS="${OPT_CFLAGS}"
+    emmake make -j"${JOBS}" libpaper.a
+    emmake make -C include
+    test -f libpaper.a
+    cp -f libpaper.a "${SYSROOT}/lib/libpaper.a"
+    cp -fL include/*.h "${SYSROOT}/include/"
   )
   maybe_clean_dir "${WORK_DIR}/libpaper"
 fi

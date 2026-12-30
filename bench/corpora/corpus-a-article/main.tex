@@ -1,0 +1,26 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\title{TeXam Benchmark Corpus A: Standard Article}
+\author{TeXam Suite}
+\date{2026-12-30}
+\begin{document}
+\maketitle
+\section{Introduction}
+This corpus exercises typical single-pass \texttt{pdfLaTeX} typesetting with sectioning, math, tables, and embedded raster/vector graphics.
+\begin{equation}
+  f(x) = \int_{-\infty}^{\infty} e^{-t^2} \, dt = \sqrt{\pi}
+\end{equation}
+\section{Measurements}
+\begin{tabular}{lrr}
+\hline
+Metric & Baseline & Target \\
+\hline
+Cold Start & 1.00 & 0.25 \\
+Wire Size & 1.00 & 0.20 \\
+\hline
+\end{tabular}
+
+\medskip
+\noindent\includegraphics[width=1cm]{sample.png}\quad\includegraphics[width=1cm]{sample.pdf}
+\end{document}

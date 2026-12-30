@@ -1,0 +1,15 @@
+build/
+dist/
+.cache/
+src-upstream/
+.superpowers/
+*.o
+*.a
+*.log
+node_modules/
+.DS_Store
+
+# Local development documentation (kept locally, not pushed to remote)
+GLOSSARY.md
+docs/adr/
+docs/superpowers/

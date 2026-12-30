@@ -1,0 +1,63 @@
+name: Release TeXam
+
+on:
+  push:
+    tags:
+      - 'v*-tl2026.*'
+
+permissions:
+  contents: write
+
+jobs:
+  verify-and-build:
+    uses: ./.github/workflows/build.yml
+    with:
+      release_tag: ${{ github.ref_name }}
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: verify-and-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate release tag format
+        run: |
+          if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9.]+)?-tl2026\.[0-9]{8}$ ]]; then
+            echo "Invalid release tag: ${GITHUB_REF_NAME} (expected vX.Y.Z-tl2026.YYYYMMDD)" >&2
+            exit 1
+          fi
+
+      - name: Download verified dist/ artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: texam-dist
+          path: dist
+
+      - name: Archive full dist/ tree (preserving formats/ subdirectory)
+        run: |
+          mkdir -p release-assets
+          tar -czf "release-assets/texam-${GITHUB_REF_NAME}.tar.gz" -C dist .
+          cp -f dist/manifest.json dist/pdftex.wasm dist/pdftex.wasm.br dist/pdftex.wasm.gz dist/pdftex.mjs \
+                dist/xetex.wasm dist/xetex.wasm.br dist/xetex.wasm.gz dist/xetex.mjs \
+                dist/xdvipdfmx.wasm dist/xdvipdfmx.wasm.br dist/xdvipdfmx.wasm.gz dist/xdvipdfmx.mjs \
+                dist/bibtex8.wasm dist/bibtex8.wasm.br dist/bibtex8.wasm.gz dist/bibtex8.mjs \
+                dist/formats/pdflatex.fmt dist/formats/pdflatex.fmt.br dist/formats/pdflatex.fmt.gz \
+                dist/formats/xelatex.fmt dist/formats/xelatex.fmt.br dist/formats/xelatex.fmt.gz \
+                dist/bench-report.json dist/bench-report.md \
+                THIRD_PARTY_NOTICES.md \
+                release-assets/
+          {
+            echo "## TeXam \`${GITHUB_REF_NAME}\`"
+            echo ""
+            echo "Source provenance and SHA-256 checksums are recorded in \`manifest.json\` and \`THIRD_PARTY_NOTICES.md\`."
+            echo "The archive \`texam-${GITHUB_REF_NAME}.tar.gz\` preserves the exact \`dist/\` directory tree including \`formats/\`."
+            echo ""
+            cat dist/bench-report.md
+          } > release-notes.md
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          body_path: release-notes.md
+          files: release-assets/*

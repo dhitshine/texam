@@ -1,0 +1,37 @@
+{
+  "localeFilter": {
+    "filterType": "locale",
+    "includelist": ["root"]
+  },
+  "featureFilters": {
+    "cnvalias": "include",
+    "conversion_mappings": {
+      "filterType": "regex",
+      "includelist": [
+        "^(iso-8859-|windows-125|ibm-850|macintosh|us-ascii).*"
+      ]
+    },
+    "brkitr_rules": {
+      "filterType": "regex",
+      "includelist": [
+        "^line.*"
+      ]
+    },
+    "brkitr_dictionaries": "exclude",
+    "brkitr_tree": {
+      "filterType": "locale",
+      "includelist": ["root"]
+    },
+    "coll_tree": "exclude",
+    "coll_ucadata": "exclude",
+    "curr_tree": "exclude",
+    "zone_tree": "exclude",
+    "lang_tree": "exclude",
+    "region_tree": "exclude",
+    "unit_tree": "exclude",
+    "translit": "exclude",
+    "rbnf": "exclude",
+    "stringprep": "exclude",
+    "unames": "exclude"
+  }
+}

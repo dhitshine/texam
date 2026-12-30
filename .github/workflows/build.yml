@@ -1,0 +1,197 @@
+name: Build & Verify TeXam
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      release_tag:
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    name: Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run test:unit
+
+  prepare-base:
+    name: Fetch Sources, Native Tools & Core Libs
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free unused runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift
+          df -h
+
+      - name: Load pinned versions
+        id: versions
+        run: |
+          source versions.env
+          echo "emsdk=${EMSDK_VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Cache base build (src + native + sysroot)
+        id: cache-base
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/src
+            build/native
+            build/sysroot
+          key: texam-base-${{ runner.os }}-${{ hashFiles('versions.env', 'patches/**', 'config/icu-filter.json', 'runtime/**', 'scripts/00-*.sh', 'scripts/01-*.sh', 'scripts/02-*.sh', 'scripts/lib/*.sh') }}
+
+      - name: Build CI toolchain image from Dockerfile base target
+        if: steps.cache-base.outputs.cache-hit != 'true'
+        run: |
+          docker build --target base --build-arg EMSDK_VERSION="${{ steps.versions.outputs.emsdk }}" -t texam-ci-base .
+
+      - name: Build Stage 0-2 inside pinned Emscripten container (runner UID/GID)
+        if: steps.cache-base.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p build .cache
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e EM_CACHE=/tmp/emcache \
+            -e CLEAN_INTERMEDIATES=1 \
+            -v "${PWD}:/workspace" \
+            -w /workspace \
+            texam-ci-base \
+            bash -euo pipefail -c '
+              ./scripts/00-fetch-source.sh
+              ./scripts/01-build-native-tools.sh
+              ./scripts/02-build-core-libs.sh
+            '
+
+      - name: Pack base build preserving POSIX +x bits and symlinks
+        run: tar -cf texam-base.tar build/src build/native build/sysroot
+
+      - name: Upload base artifact tarball for parallel engine matrix
+        uses: actions/upload-artifact@v4
+        with:
+          name: texam-base
+          retention-days: 1
+          path: texam-base.tar
+
+  build-engine:
+    name: Build Engine (${{ matrix.engine }})
+    needs: prepare-base
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [bibtex8, xdvipdfmx, pdftex, xetex]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Free unused runner disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android /usr/share/swift
+          df -h
+
+      - name: Load pinned versions
+        id: versions
+        run: |
+          source versions.env
+          echo "emsdk=${EMSDK_VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Download and extract base build tarball (preserving +x and symlinks)
+        uses: actions/download-artifact@v4
+        with:
+          name: texam-base
+          path: .
+
+      - name: Extract texam-base.tar
+        run: tar -xf texam-base.tar && rm -f texam-base.tar
+
+      - name: Build CI toolchain image from Dockerfile base target
+        run: |
+          docker build --target base --build-arg EMSDK_VERSION="${{ steps.versions.outputs.emsdk }}" -t texam-ci-base .
+
+      - name: Compile and optimize ${{ matrix.engine }} (runner UID/GID)
+        run: |
+          mkdir -p dist
+          docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -e EM_CACHE=/tmp/emcache \
+            -e CLEAN_INTERMEDIATES=1 \
+            -v "${PWD}:/workspace" \
+            -w /workspace \
+            texam-ci-base \
+            ./scripts/03-build-${{ matrix.engine }}.sh
+
+      - name: Upload ${{ matrix.engine }} module
+        uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.engine }}
+          retention-days: 7
+          path: |
+            dist/${{ matrix.engine }}.wasm
+            dist/${{ matrix.engine }}.mjs
+
+  package-and-verify:
+    name: Dump Formats, Package, Contract Tests & Benchmark Gate
+    needs: build-engine
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Download all engine modules
+        uses: actions/download-artifact@v4
+        with:
+          pattern: engine-*
+          path: dist
+          merge-multiple: true
+
+      - name: Cache Siglum bundles and BusyTeX baseline
+        uses: actions/cache@v4
+        with:
+          path: .cache/siglum
+          key: siglum-cache-${{ hashFiles('versions.env') }}
+
+      - name: Dump Format Images (WASM-native)
+        run: node scripts/04-dump-formats.mjs --dist dist
+
+      - name: Package dist/ and generate manifest.json
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name || 'v0.0.0-ci' }}
+        run: node scripts/05-package-dist.mjs --dist dist --release "${RELEASE_TAG}"
+
+      - name: Run contract & feature test suite
+        run: npm run test:contract
+
+      - name: Run head-to-head benchmark acceptance gate vs BusyTeX
+        run: |
+          node bench/run-bench.mjs \
+            --dist dist \
+            --out-json dist/bench-report.json \
+            --out-md dist/bench-report.md \
+            --enforce-gate
+
+      - name: Append benchmark report to workflow summary
+        run: cat dist/bench-report.md >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload final dist/ and benchmark reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: texam-dist
+          retention-days: 14
+          path: dist/

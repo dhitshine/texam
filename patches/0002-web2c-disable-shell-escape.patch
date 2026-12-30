@@ -1,0 +1,39 @@
+# target: texlive
+--- a/texk/web2c/lib/texmfmp.c	2026-12-30 01:34:25.820127423 +0700
++++ b/texk/web2c/lib/texmfmp.c	2026-12-30 01:34:47.794207801 +0700
+@@ -306,6 +306,12 @@
+ static void
+ init_shell_escape (void)
+ {
++#ifdef __EMSCRIPTEN__
++  /* Defense-in-depth: unconditionally disable shell escape and pipes in WASM. */
++  shellenabledp = 0;
++  restrictedshell = 0;
++  return;
++#endif
+   if (shellenabledp < 0) {  /* --no-shell-escape on cmd line */
+     shellenabledp = 0;
+ 
+@@ -597,6 +603,10 @@
+ int
+ runsystem (const char *cmd)
+ {
++#ifdef __EMSCRIPTEN__
++  (void)cmd;
++  return 0;
++#endif
+   int allow = 0;
+   char *safecmd = NULL;
+   char *cmdname = NULL;
+@@ -667,6 +677,11 @@
+ static FILE *
+ runpopen (char *cmd, const char *mode)
+ {
++#ifdef __EMSCRIPTEN__
++  (void)cmd;
++  (void)mode;
++  return NULL;
++#endif
+   FILE *f = NULL;
+   char *safecmd = NULL;
+   char *cmdname = NULL;

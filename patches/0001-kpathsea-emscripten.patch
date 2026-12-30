@@ -1,0 +1,17 @@
+# target: texlive
+--- a/texk/kpathsea/tex-make.c	2026-12-30 01:34:25.416125949 +0700
++++ b/texk/kpathsea/tex-make.c	2026-12-30 01:34:47.793952509 +0700
+@@ -167,6 +167,13 @@
+ static string
+ maketex (kpathsea kpse, kpse_file_format_type format, string* args)
+ {
++#ifdef __EMSCRIPTEN__
++  /* Single-threaded WebAssembly has no fork/exec; fail fast without noisy warnings. */
++  (void)kpse;
++  (void)format;
++  (void)args;
++  return NULL;
++#endif
+   /* New implementation, use fork/exec pair instead of popen, since
+    * the latter is virtually impossible to make safe.
+    */

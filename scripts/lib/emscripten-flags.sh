@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Single source of truth for Emscripten compile, link, and wasm-opt flags.
+
+texam_cflags() {
+  printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
+}
+
+texam_cxxflags() {
+  printf '%s' "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext"
+}
+
+texam_wasm_opt_flags() {
+  printf '%s' "-O3 --enable-simd --enable-bulk-memory --enable-nontrapping-float-to-int --enable-sign-ext --strip-debug"
+}
+
+texam_link_flags() {
+  local module_name="${1:-}"
+  local initial_mem max_mem stack_size
+
+  case "${module_name}" in
+    pdftex)
+      initial_mem="32MB"
+      max_mem="1GB"
+      stack_size="2MB"
+      ;;
+    xetex)
+      initial_mem="64MB"
+      max_mem="1GB"
+      stack_size="2MB"
+      ;;
+    xdvipdfmx)
+      initial_mem="32MB"
+      max_mem="1GB"
+      stack_size="1MB"
+      ;;
+    bibtex8)
+      initial_mem="16MB"
+      max_mem="256MB"
+      stack_size="1MB"
+      ;;
+    *)
+      echo "Unknown module: ${module_name} (expected: pdftex, xetex, xdvipdfmx, bibtex8)" >&2
+      return 1
+      ;;
+  esac
+
+  printf '%s' \
+    "-O3 -flto -msimd128 -mbulk-memory -mnontrapping-fptoint -msign-ext" \
+    " -sMODULARIZE=1" \
+    " -sEXPORT_ES6=1" \
+    " -sENVIRONMENT=web,worker,node" \
+    " -sINVOKE_RUN=0" \
+    " -sEXIT_RUNTIME=0" \
+    " -sFORCE_FILESYSTEM=1" \
+    " -sALLOW_MEMORY_GROWTH=1" \
+    " -sASSERTIONS=0" \
+    " -sEXPORTED_RUNTIME_METHODS=['FS','ENV','callMain']" \
+    " -sEXPORTED_FUNCTIONS=['_main','_flush_streams']" \
+    " -sINITIAL_MEMORY=${initial_mem}" \
+    " -sMAXIMUM_MEMORY=${max_mem}" \
+    " -sSTACK_SIZE=${stack_size}"
+}

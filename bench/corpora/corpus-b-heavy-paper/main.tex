@@ -1,0 +1,31 @@
+\documentclass[10pt]{article}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\title{TeXam Benchmark Corpus B: Heavy Math and Multi-Pass References}
+\author{TeXam Suite}
+\date{2026-12-30}
+\begin{document}
+\maketitle
+\tableofcontents
+\section{Analysis}\label{sec:analysis}
+Following Knuth~\cite{knuth1984} and Lamport~\cite{lamport1994}, Section~\ref{sec:diagrams} presents a vector diagram alongside equations~\eqref{eq:sum} and~\eqref{eq:matrix}.
+\begin{align}
+  S_N &= \sum_{k=1}^{N} \frac{1}{k^2} \xrightarrow{N\to\infty} \frac{\pi^2}{6}, \label{eq:sum} \\
+  M &= \begin{pmatrix}
+    a_{11} & a_{12} & a_{13} \\
+    a_{21} & a_{22} & a_{23} \\
+    a_{31} & a_{32} & a_{33}
+  \end{pmatrix}. \label{eq:matrix}
+\end{align}
+\section{Vector Diagram}\label{sec:diagrams}
+\setlength{\unitlength}{1mm}
+\begin{picture}(80,30)
+  \put(0,0){\framebox(20,10){pdftex}}
+  \put(20,5){\vector(1,0){10}}
+  \put(30,0){\framebox(20,10){bibtex8}}
+  \put(50,5){\vector(1,0){10}}
+  \put(60,0){\framebox(20,10){pdftex}}
+\end{picture}
+\bibliographystyle{plain}
+\bibliography{refs}
+\end{document}

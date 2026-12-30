@@ -32,7 +32,9 @@ export function configureTexEnv(env) {
   env.TEXMFHOME = '/texlive/texmf-dist';
   env.TEXMFCONFIG = '/texlive/texmf-dist';
   env.TEXMFAUXTREES = '';
-  env.TEXMF = '/texlive/texmf-dist';
+  env.TEXMF = '{/texlive/texmf-dist/texmf-var,/texlive/texmf-dist}';
+  env.TEXFORMATS =
+    '.:/texlive/texmf-dist/texmf-var/web2c/{$engine,}//:/texlive/texmf-dist/web2c/{$engine,}//';
   env.TEXMFDOTDIR = '.';
   env.BIBINPUTS = '.:/texlive/texmf-dist/bibtex/bib//:';
   env.BSTINPUTS = '.:/texlive/texmf-dist/bibtex/bst//:';
@@ -89,7 +91,13 @@ export async function instantiateEngine(wasmModule, factory, options) {
     ],
   };
 
-  return factory(moduleConfig);
+  const mod = await factory(moduleConfig);
+  if (options.thisProgram && options.thisProgram.startsWith('/')) {
+    // kpathsea calls lstat(argv[0]) to compute SELFAUTOLOC.
+    ensureDir(mod.FS, path.posix.dirname(options.thisProgram));
+    mod.FS.writeFile(options.thisProgram, new Uint8Array());
+  }
+  return mod;
 }
 
 export async function loadEngineViaDataUrl(distDir, engine, options) {

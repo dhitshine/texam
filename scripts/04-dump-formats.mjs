@@ -56,7 +56,8 @@ function buildTexEnv() {
     TEXMFHOME: '/texlive/texmf-dist',
     TEXMFCONFIG: '/texlive/texmf-dist',
     TEXMFAUXTREES: '',
-    TEXMF: '/texlive/texmf-dist',
+    TEXMF: '{/texlive/texmf-dist/texmf-var,/texlive/texmf-dist}',
+    TEXFORMATS: '.:/texlive/texmf-dist/texmf-var/web2c/{$engine,}//:/texlive/texmf-dist/web2c/{$engine,}//',
     TEXMFDOTDIR: '.',
     TEXINPUTS: '.:/texlive/texmf-dist/tex/latex//:/texlive/texmf-dist/tex/generic//:/texlive/texmf-dist/tex//:',
     T1FONTS: '.:/texlive/texmf-dist/fonts/type1//',
@@ -168,7 +169,11 @@ async function createEngine(distDir, engine, progname, onLog) {
       },
     ],
   };
-  return factory(moduleConfig);
+  const mod = await factory(moduleConfig);
+  // kpathsea's kpse_set_program_name calls lstat(argv[0]) to resolve SELFAUTOLOC.
+  ensureDir(mod.FS, '/bin');
+  mod.FS.writeFile(`/bin/${progname}`, new Uint8Array());
+  return mod;
 }
 
 async function dumpFormat({ distDir, engine, progname, iniFile, mountPath, files, outPath, skipSmoke }) {

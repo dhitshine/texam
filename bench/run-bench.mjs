@@ -160,7 +160,10 @@ async function createBusyTeXInstance(wasmModule, factory, onLog) {
       },
     ],
   };
-  return factory(cfg);
+  const mod = await factory(cfg);
+  ensureDir(mod.FS, '/bin');
+  mod.FS.writeFile('/bin/busytex', new Uint8Array());
+  return mod;
 }
 
 async function loadBusyTeXFactoryFromBytes(jsBytes) {

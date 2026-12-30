@@ -173,8 +173,9 @@ if [[ ! -f "${SYSROOT}/lib/libfontconfig.a" ]]; then
   echo "Building fontconfig ${FONTCONFIG_VERSION} with Meson..."
   mkdir -p "${WORK_DIR}/fontconfig"
   CROSS_FILE="${WORK_DIR}/emscripten-meson-cross.ini"
-  MESON_C_ARGS="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "${OPT_CFLAGS}")"
-  MESON_CXX_ARGS="$(python3 -c 'import json,sys; print(json.dumps(sys.argv[1].split()))' "${OPT_CXXFLAGS}")"
+  MESON_C_ARGS="$(python3 -c 'import sys; print(repr(sys.argv[1].split()))' "${OPT_CFLAGS} -I${SYSROOT}/include")"
+  MESON_CXX_ARGS="$(python3 -c 'import sys; print(repr(sys.argv[1].split()))' "${OPT_CXXFLAGS} -I${SYSROOT}/include")"
+  MESON_LINK_ARGS="$(python3 -c 'import sys; print(repr(sys.argv[1].split()))' "-L${SYSROOT}/lib")"
   cat > "${CROSS_FILE}" <<EOF
 [binaries]
 c = 'emcc'
@@ -195,9 +196,13 @@ pkg_config_libdir = '${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig'
 [built-in options]
 c_args = ${MESON_C_ARGS}
 cpp_args = ${MESON_CXX_ARGS}
+c_link_args = ${MESON_LINK_ARGS}
+cpp_link_args = ${MESON_LINK_ARGS}
 EOF
   (
     cd "${WORK_DIR}/fontconfig"
+    # Prevent Meson from passing Emscripten flags (-msimd128) to build-machine tools.
+    unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
     meson setup . "${FC_DIR}" \
       --cross-file "${CROSS_FILE}" \
       --prefix "${SYSROOT}" \
@@ -303,7 +308,9 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
   (
     cd "${WORK_DIR}/icu"
     ICU_DATA_FILTER_FILE="${ICU_FILTER_FILE}" \
+    icu_cv_host_frag=mh-linux \
       emconfigure "${ICU_SRC}/source/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
       --prefix="${SYSROOT}" \
       --with-cross-build="${ICU_NATIVE_DIR}" \

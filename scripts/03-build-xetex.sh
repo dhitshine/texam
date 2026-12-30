@@ -365,7 +365,7 @@ if [[ ! -f "${SYSROOT}/lib/libicudata.a" ]]; then
       --disable-tests \
       --disable-strict \
       CFLAGS="${OPT_CFLAGS}" \
-      CXXFLAGS="${OPT_CXXFLAGS}"
+      CXXFLAGS="${OPT_CXXFLAGS} -frtti"
 
     # XeTeX only links libicuuc + libicudata (skip unused i18n and wasm tool binaries).
     mkdir -p lib

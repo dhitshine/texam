@@ -23,24 +23,24 @@ LINK_FLAGS="$(texam_link_flags xdvipdfmx)"
 WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
+BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
 
 (
   cd "${WORK_DIR}"
   emconfigure "${TL_DIR}/texk/dvipdfm-x/configure" \
+    --build="${BUILD_TRIPLET}" \
     --host=wasm32-unknown-emscripten \
     --prefix=/texlive \
     --disable-shared \
     --enable-static \
     --disable-native-texlive-build \
     --with-system-kpathsea \
-    --with-kpathsea-includes="${SYSROOT}/include" \
-    --with-kpathsea-libdir="${SYSROOT}/lib" \
     --with-system-zlib \
     --with-zlib-includes="${SYSROOT}/include" \
     --with-zlib-libdir="${SYSROOT}/lib" \
     --with-system-libpng \
-    --with-libpng-includes="${SYSROOT}/include" \
-    --with-libpng-libdir="${SYSROOT}/lib" \
     --with-system-libpaper \
     --with-libpaper-includes="${SYSROOT}/include" \
     --with-libpaper-libdir="${SYSROOT}/lib" \

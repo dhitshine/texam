@@ -25,6 +25,9 @@ LINK_FLAGS="$(texam_link_flags pdftex)"
 WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
+BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
 
 export PATH="${WEB2C_TOOLS}:${PATH}"
 export TANGLE="${WEB2C_TOOLS}/tangle"
@@ -35,6 +38,7 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
 (
   cd "${WORK_DIR}"
   emconfigure "${TL_DIR}/texk/web2c/configure" \
+    --build="${BUILD_TRIPLET}" \
     --host=wasm32-unknown-emscripten \
     --prefix=/texlive \
     --disable-all-pkgs \
@@ -65,17 +69,12 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
     --disable-web-progs \
     --disable-debug \
     --with-system-kpathsea \
-    --with-kpathsea-includes="${SYSROOT}/include" \
-    --with-kpathsea-libdir="${SYSROOT}/lib" \
     --with-system-zlib \
     --with-zlib-includes="${SYSROOT}/include" \
     --with-zlib-libdir="${SYSROOT}/lib" \
     --with-system-libpng \
-    --with-libpng-includes="${SYSROOT}/include" \
-    --with-libpng-libdir="${SYSROOT}/lib" \
-    --with-system-xpdf \
-    --with-xpdf-includes="${SYSROOT}/include/xpdf" \
-    --with-xpdf-libdir="${SYSROOT}/lib" \
+    XPDF_INCLUDES="-I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/fofi" \
+    XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
     CFLAGS="${OPT_CFLAGS}" \
     CXXFLAGS="${OPT_CXXFLAGS}" \
     CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/xpdf" \

@@ -23,11 +23,15 @@ LINK_FLAGS="$(texam_link_flags bibtex8)"
 WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}"
+BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
+export PKG_CONFIG_PATH="${SYSROOT}/lib/pkgconfig"
+export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig"
 
 (
   cd "${WORK_DIR}"
   # Build bibtex8 objects cleanly with Automake (explicitly exclude bibtexu/ICU).
   emconfigure "${TL_DIR}/texk/bibtex-x/configure" \
+    --build="${BUILD_TRIPLET}" \
     --host=wasm32-unknown-emscripten \
     --prefix=/texlive \
     --disable-shared \
@@ -36,8 +40,6 @@ mkdir -p "${WORK_DIR}" "${OUT_DIR}"
     --disable-bibtexu \
     --disable-native-texlive-build \
     --with-system-kpathsea \
-    --with-kpathsea-includes="${SYSROOT}/include" \
-    --with-kpathsea-libdir="${SYSROOT}/lib" \
     CFLAGS="${OPT_CFLAGS}" \
     LDFLAGS="-L${SYSROOT}/lib"
 

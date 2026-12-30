@@ -19,6 +19,7 @@ JOBS="${JOBS:-$(nproc 2>/dev/null || echo 2)}"
 OPT_CFLAGS="$(texam_cflags)"
 OPT_CXXFLAGS="$(texam_cxxflags)"
 HOST_TRIPLET="wasm32-unknown-emscripten"
+BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
 
 if [[ ! -d "${TL_DIR}" ]]; then
   echo "Error: TeX Live source not found at ${TL_DIR}. Run scripts/00-fetch-source.sh first." >&2
@@ -88,6 +89,7 @@ if [[ ! -f "${SYSROOT}/lib/libkpathsea.a" ]]; then
     ac_cv_func_putenv=yes \
     ac_cv_func_setenv=yes \
     emconfigure "${TL_DIR}/texk/kpathsea/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
       --prefix=/texlive \
       --libdir=/texlive/lib \
@@ -107,6 +109,18 @@ if [[ ! -f "${SYSROOT}/lib/libkpathsea.a" ]]; then
     cp -f *.h "${SYSROOT}/include/kpathsea/"
     cp -f c-auto.h "${SYSROOT}/include/kpathsea/c-auto.h"
     cp -f paths.h "${SYSROOT}/include/kpathsea/paths.h"
+    cat > "${SYSROOT}/lib/pkgconfig/kpathsea.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: kpathsea
+Description: TeX Live Emscripten kpathsea library
+Version: 6.4.0
+Libs: -L\${libdir} -lkpathsea
+Cflags: -I\${includedir}
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/kpathsea"
   maybe_clean_dir "${WORK_DIR}/kpathsea-stage"
@@ -137,6 +151,7 @@ if [[ ! -f "${SYSROOT}/lib/libxpdf.a" ]]; then
   (
     cd "${WORK_DIR}/xpdf"
     emconfigure "${TL_DIR}/libs/xpdf/configure" \
+      --build="${BUILD_TRIPLET}" \
       --host="${HOST_TRIPLET}" \
       --prefix="${SYSROOT}" \
       --disable-shared \

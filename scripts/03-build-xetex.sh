@@ -29,6 +29,7 @@ OPT_CXXFLAGS="$(texam_cxxflags)"
 LINK_FLAGS="$(texam_link_flags xetex)"
 WASM_OPT_FLAGS="$(texam_wasm_opt_flags)"
 HOST_TRIPLET="wasm32-unknown-emscripten"
+BUILD_TRIPLET="$("${TL_DIR}/build-aux/config.guess")"
 
 mkdir -p "${WORK_DIR}" "${OUT_DIR}" "${SYSROOT}/include" "${SYSROOT}/lib/pkgconfig"
 
@@ -249,6 +250,7 @@ mkdir -p "${WORK_DIR}/web2c"
 (
   cd "${WORK_DIR}/web2c"
   emconfigure "${TL_DIR}/texk/web2c/configure" \
+    --build="${BUILD_TRIPLET}" \
     --host="${HOST_TRIPLET}" \
     --prefix=/texlive \
     --disable-all-pkgs \
@@ -279,32 +281,17 @@ mkdir -p "${WORK_DIR}/web2c"
     --disable-web-progs \
     --disable-debug \
     --with-system-kpathsea \
-    --with-kpathsea-includes="${SYSROOT}/include" \
-    --with-kpathsea-libdir="${SYSROOT}/lib" \
     --with-system-zlib \
     --with-zlib-includes="${SYSROOT}/include" \
     --with-zlib-libdir="${SYSROOT}/lib" \
     --with-system-libpng \
-    --with-libpng-includes="${SYSROOT}/include" \
-    --with-libpng-libdir="${SYSROOT}/lib" \
-    --with-system-xpdf \
-    --with-xpdf-includes="${SYSROOT}/include/xpdf" \
-    --with-xpdf-libdir="${SYSROOT}/lib" \
     --with-system-freetype2 \
-    --with-freetype2-includes="${SYSROOT}/include/freetype2" \
-    --with-freetype2-libdir="${SYSROOT}/lib" \
     --with-system-graphite2 \
-    --with-graphite2-includes="${SYSROOT}/include" \
-    --with-graphite2-libdir="${SYSROOT}/lib" \
     --with-system-harfbuzz \
-    --with-harfbuzz-includes="${SYSROOT}/include/harfbuzz" \
-    --with-harfbuzz-libdir="${SYSROOT}/lib" \
     --with-system-teckit \
-    --with-teckit-includes="${SYSROOT}/include/teckit" \
-    --with-teckit-libdir="${SYSROOT}/lib" \
     --with-system-icu \
-    --with-icu-includes="${SYSROOT}/include" \
-    --with-icu-libdir="${SYSROOT}/lib" \
+    XPDF_INCLUDES="-I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/fofi" \
+    XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
     CFLAGS="${OPT_CFLAGS}" \
     CXXFLAGS="${OPT_CXXFLAGS}" \
     CPPFLAGS="-I${SYSROOT}/include -I${SYSROOT}/include/xpdf -I${SYSROOT}/include/freetype2 -I${SYSROOT}/include/harfbuzz" \

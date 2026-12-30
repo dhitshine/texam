@@ -201,15 +201,29 @@ cpp_link_args = ${MESON_LINK_ARGS}
 EOF
   (
     cd "${WORK_DIR}/fontconfig"
+    # Copy Fontconfig source locally and disable Meson threads dep for Emscripten
+    # (Meson's dependency('threads') adds -pthread/atomics which cannot link into single-threaded WASM).
+    rm -rf "${WORK_DIR}/fontconfig-src"
+    cp -a "${FC_DIR}" "${WORK_DIR}/fontconfig-src"
+    python3 -c "
+p = '${WORK_DIR}/fontconfig-src/meson.build'
+s = open(p).read()
+needle = \"if host_machine.system() != 'windows'\n  thread_dep = dependency('threads')\"
+assert needle in s, 'expected thread check in fontconfig meson.build'
+s = s.replace(needle, \"if host_machine.system() not in ['windows', 'emscripten']\n  thread_dep = dependency('threads')\", 1)
+open(p, 'w').write(s)
+"
     # Prevent Meson from passing Emscripten flags (-msimd128) to build-machine tools.
     unset CFLAGS CXXFLAGS CPPFLAGS LDFLAGS
-    meson setup . "${FC_DIR}" \
+    meson setup . "${WORK_DIR}/fontconfig-src" \
       --cross-file "${CROSS_FILE}" \
       --prefix "${SYSROOT}" \
       --libdir lib \
       --default-library static \
       --buildtype release \
       -Dxml-backend=expat \
+      -Dwoff=disabled \
+      -Dwoff2=disabled \
       -Dcache-dir=/tmp/fontconfig-cache \
       -Ddefault-fonts-dirs="['/texlive/texmf-dist/fonts']" \
       -Dcache-build=disabled \
@@ -234,6 +248,7 @@ Cflags: -I\${includedir}
 EOF
   )
   maybe_clean_dir "${WORK_DIR}/fontconfig"
+  maybe_clean_dir "${WORK_DIR}/fontconfig-src"
 fi
 
 # 5b. pplib (static via TeX Live proxy configure — required by XeTeX in TeX Live 2026)

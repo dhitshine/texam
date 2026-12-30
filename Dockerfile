@@ -19,13 +19,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       flex \
       gperf \
       libtool \
-      meson \
       ninja-build \
       patch \
       perl \
       pkg-config \
       python3 \
+      python3-pip \
       xz-utils \
+    && pip3 install --no-cache-dir --break-system-packages 'meson>=1.11.0' \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace

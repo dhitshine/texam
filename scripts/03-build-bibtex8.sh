@@ -62,7 +62,8 @@ export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 )
 
 echo "Optimizing bibtex8.wasm with wasm-opt..."
-wasm-opt ${WASM_OPT_FLAGS} "${OUT_DIR}/bibtex8.wasm" -o "${OUT_DIR}/bibtex8.wasm"
+WASM_OPT="$(command -v wasm-opt || echo /emsdk/upstream/bin/wasm-opt)"
+"${WASM_OPT}" ${WASM_OPT_FLAGS} "${OUT_DIR}/bibtex8.wasm" -o "${OUT_DIR}/bibtex8.wasm"
 
 maybe_clean_dir "${WORK_DIR}"
 echo "Built ${OUT_DIR}/bibtex8.wasm ($(wc -c < "${OUT_DIR}/bibtex8.wasm") bytes)"

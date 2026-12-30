@@ -98,22 +98,35 @@ EOF
   maybe_clean_dir "${WORK_DIR}/freetype2"
 fi
 
-# 3. graphite2 (static)
+# 3. graphite2 (static via TeX Live proxy configure — TL strips CMake doc/gr2fonttest dirs)
 if [[ ! -f "${SYSROOT}/lib/libgraphite2.a" ]]; then
   echo "Building graphite2..."
-  GR_SRC="$(find "${TL_DIR}/libs/graphite2" -maxdepth 2 -type d -name 'graphite2-src' | head -n 1)"
   mkdir -p "${WORK_DIR}/graphite2"
   (
     cd "${WORK_DIR}/graphite2"
-    emcmake cmake -S "${GR_SRC}" -B . \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX="${SYSROOT}" \
-      -DBUILD_SHARED_LIBS=OFF \
-      -DGRAPHITE2_TESTS=OFF \
-      -DCMAKE_C_FLAGS="${OPT_CFLAGS}" \
-      -DCMAKE_CXX_FLAGS="${OPT_CXXFLAGS}"
-    emmake make -j"${JOBS}"
-    emmake make install
+    emconfigure "${TL_DIR}/libs/graphite2/configure" \
+      --build="${BUILD_TRIPLET}" \
+      --host="${HOST_TRIPLET}" \
+      CFLAGS="${OPT_CFLAGS}" \
+      CXXFLAGS="${OPT_CXXFLAGS}"
+    emmake make -j"${JOBS}" AR=emar libgraphite2.a
+    emmake make -C include/graphite2
+    test -f libgraphite2.a
+    cp -f libgraphite2.a "${SYSROOT}/lib/libgraphite2.a"
+    mkdir -p "${SYSROOT}/include/graphite2"
+    cp -fL include/graphite2/*.h "${SYSROOT}/include/graphite2/"
+    cat > "${SYSROOT}/lib/pkgconfig/graphite2.pc" <<EOF
+prefix=${SYSROOT}
+exec_prefix=\${prefix}
+libdir=${SYSROOT}/lib
+includedir=${SYSROOT}/include
+
+Name: Graphite2
+Description: TeX Live Emscripten Graphite2 library
+Version: 1.3.14
+Libs: -L\${libdir} -lgraphite2
+Cflags: -I\${includedir} -DGRAPHITE2_STATIC
+EOF
   )
   maybe_clean_dir "${WORK_DIR}/graphite2"
 fi
@@ -415,7 +428,7 @@ mkdir -p "${WORK_DIR}/web2c"
   emmake make -j"${JOBS}" xetex \
     PPLIB_INCLUDES="-I${SYSROOT}/include/pplib" \
     PPLIB_LIBS="${SYSROOT}/lib/libpplib.a" \
-    PPLIB_DEPEND="${SYSROOT}/lib/libpplib.a"
+    PPLIB_DEPEND=""
 
   # Dedicated final em++ link step preserves all Automake-built static libs & objects
   # and prevents libtool from stripping Emscripten -s* flags.
@@ -446,7 +459,8 @@ mkdir -p "${WORK_DIR}/web2c"
 )
 
 echo "Optimizing xetex.wasm with wasm-opt..."
-wasm-opt ${WASM_OPT_FLAGS} "${OUT_DIR}/xetex.wasm" -o "${OUT_DIR}/xetex.wasm"
+WASM_OPT="$(command -v wasm-opt || echo /emsdk/upstream/bin/wasm-opt)"
+"${WASM_OPT}" ${WASM_OPT_FLAGS} "${OUT_DIR}/xetex.wasm" -o "${OUT_DIR}/xetex.wasm"
 
 maybe_clean_dir "${WORK_DIR}"
 echo "Built ${OUT_DIR}/xetex.wasm ($(wc -c < "${OUT_DIR}/xetex.wasm") bytes)"

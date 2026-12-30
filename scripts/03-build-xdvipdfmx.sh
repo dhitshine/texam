@@ -70,7 +70,8 @@ export PKG_CONFIG_LIBDIR="${SYSROOT}/lib/pkgconfig:${SYSROOT}/share/pkgconfig"
 )
 
 echo "Optimizing xdvipdfmx.wasm with wasm-opt..."
-wasm-opt ${WASM_OPT_FLAGS} "${OUT_DIR}/xdvipdfmx.wasm" -o "${OUT_DIR}/xdvipdfmx.wasm"
+WASM_OPT="$(command -v wasm-opt || echo /emsdk/upstream/bin/wasm-opt)"
+"${WASM_OPT}" ${WASM_OPT_FLAGS} "${OUT_DIR}/xdvipdfmx.wasm" -o "${OUT_DIR}/xdvipdfmx.wasm"
 
 maybe_clean_dir "${WORK_DIR}"
 echo "Built ${OUT_DIR}/xdvipdfmx.wasm ($(wc -c < "${OUT_DIR}/xdvipdfmx.wasm") bytes)"

@@ -5,6 +5,8 @@ ARG EMSDK_VERSION=7.0.5
 
 FROM emscripten/emsdk:${EMSDK_VERSION} AS base
 
+ENV PATH="/emsdk/upstream/bin:${PATH}"
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
       autoconf \
       automake \

@@ -84,10 +84,11 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
     LDFLAGS="-L${SYSROOT}/lib"
 
   # TeX Live 2026 KPSE_XPDF_SYSTEM_FLAGS is a no-op, so override XPDF_* at make time.
+  # Set XPDF_DEPEND="" so Automake does not trigger the in-tree ../../libs/xpdf rebuild rule.
   emmake make -j"${JOBS}" pdftex \
     XPDF_INCLUDES="-DPDF_PARSER_ONLY -I${SYSROOT}/include/xpdf -I${SYSROOT}/include/xpdf/goo -I${SYSROOT}/include/xpdf/xpdf -I${SYSROOT}/include/xpdf/fofi" \
     XPDF_LIBS="${SYSROOT}/lib/libxpdf.a" \
-    XPDF_DEPEND="${SYSROOT}/lib/libxpdf.a"
+    XPDF_DEPEND=""
 
   # Dedicated final em++ link step preserves all Automake-built static libs & objects
   # and prevents libtool from stripping Emscripten -s* flags.
@@ -110,11 +111,13 @@ export OTANGLE="${WEB2C_TOOLS}/otangle"
 )
 
 echo "Optimizing pdftex.wasm with wasm-opt..."
-wasm-opt ${WASM_OPT_FLAGS} "${OUT_DIR}/pdftex.wasm" -o "${OUT_DIR}/pdftex.wasm"
+WASM_OPT="$(command -v wasm-opt || echo /emsdk/upstream/bin/wasm-opt)"
+"${WASM_OPT}" ${WASM_OPT_FLAGS} "${OUT_DIR}/pdftex.wasm" -o "${OUT_DIR}/pdftex.wasm"
 
 # Guard against accidental linking of XeTeX font/shaping/Unicode libraries.
-if command -v llvm-nm >/dev/null 2>&1; then
-  if llvm-nm "${OUT_DIR}/pdftex.wasm" 2>/dev/null | grep -Eqi '(icudt|hb_shape|FcConfig|FT_Init_FreeType)'; then
+LLVM_NM="$(command -v llvm-nm || echo /emsdk/upstream/bin/llvm-nm)"
+if [[ -x "${LLVM_NM}" ]]; then
+  if "${LLVM_NM}" "${OUT_DIR}/pdftex.wasm" 2>/dev/null | grep -Eqi '(icudt|hb_shape|FcConfig|FT_Init_FreeType)'; then
     echo "Error: pdftex.wasm unexpectedly contains ICU/HarfBuzz/Fontconfig/FreeType symbols!" >&2
     exit 1
   fi
